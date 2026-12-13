@@ -84,7 +84,7 @@ class SelectVoucherFragment : Fragment() {
     }
 
     private fun updateVoucherButtonsUI() {
-        val isV1 = (selectedCode == "CINEMAX20K" && discountAmount > 0L)
+        val isV1 = (selectedCode == "CINENOW20" && discountAmount > 0L)
         binding.btnActionVoucher1.apply {
             text = if (isV1) "Bỏ chọn" else "Áp dụng"
             backgroundTintList = ColorStateList.valueOf(
@@ -95,7 +95,7 @@ class SelectVoucherFragment : Fragment() {
         binding.indicatorVoucher1.visibility = if (isV1) View.VISIBLE else View.INVISIBLE
         binding.tagApplying1.visibility = if (isV1) View.VISIBLE else View.GONE
 
-        val isV2 = (selectedCode == "CINEVIP15" && discountAmount > 0L)
+        val isV2 = (selectedCode == "STARBUCK30K" && discountAmount > 0L)
         binding.btnActionVoucher2.apply {
             text = if (isV2) "Bỏ chọn" else "Áp dụng"
             backgroundTintList = ColorStateList.valueOf(
@@ -193,7 +193,7 @@ class SelectVoucherFragment : Fragment() {
         }
 
         binding.btnActionVoucher1.setOnClickListener {
-            if (selectedCode == "CINEMAX20K" && discountAmount > 0L) {
+            if (selectedCode == "CINENOW20" && discountAmount > 0L) {
                 val prevCode = selectedCode
                 val prevDiscount = discountAmount
                 selectedCode = ""
@@ -212,27 +212,37 @@ class SelectVoucherFragment : Fragment() {
                     }
                 )
             } else {
-                selectedCode = "CINEMAX20K"
-                discountAmount = 20_000L
+                val computed = discountForCode("CINENOW20", orderSubtotal)
+                if (computed <= 0L) {
+                    showElevatedMessage("Chưa đủ điều kiện", subtitle = "CINENOW20 áp dụng đơn từ 100.000 đ")
+                    return@setOnClickListener
+                }
+                selectedCode = "CINENOW20"
+                discountAmount = computed
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
+                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = "$selectedCode (-${formatCurrencyVnd(computed)})")
             }
         }
 
         binding.btnActionVoucher2.setOnClickListener {
-            if (selectedCode == "CINEVIP15" && discountAmount > 0L) {
+            if (selectedCode == "STARBUCK30K" && discountAmount > 0L) {
                 selectedCode = ""
                 discountAmount = 0L
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã bỏ chọn ưu đãi", subtitle = "CINEVIP15")
+                showElevatedMessage("Đã bỏ chọn ưu đãi", subtitle = "STARBUCK30K")
             } else {
-                selectedCode = "CINEVIP15"
-                discountAmount = 40_000L
+                val computed = discountForCode("STARBUCK30K", orderSubtotal)
+                if (computed <= 0L) {
+                    showElevatedMessage("Chưa đủ điều kiện", subtitle = "STARBUCK30K áp dụng đơn từ 150.000 đ")
+                    return@setOnClickListener
+                }
+                selectedCode = "STARBUCK30K"
+                discountAmount = computed
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
+                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = "$selectedCode (-${formatCurrencyVnd(computed)})")
             }
         }
 

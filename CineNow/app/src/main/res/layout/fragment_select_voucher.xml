@@ -230,7 +230,7 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- VOUCHER 1: CINEMAX20K -->
+            <!-- VOUCHER 1: CINENOW20 -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardVoucher1"
                 android:layout_width="match_parent"
@@ -270,7 +270,7 @@
                                 android:backgroundTint="#4338CA"
                                 android:paddingHorizontal="8dp"
                                 android:paddingVertical="3dp"
-                                android:text="CINEMAX20K"
+                                android:text="CINENOW20"
                                 android:textColor="@android:color/white"
                                 android:textSize="11sp"
                                 android:textStyle="bold" />
@@ -324,7 +324,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Giảm 20.000 đ cho đơn từ 300.000 đ"
+                            android:text="Giảm 20% đơn vé CineNow (tối đa 50.000 đ)"
                             android:textColor="#0F172A"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
@@ -337,14 +337,14 @@
                             android:drawablePadding="4dp"
                             android:drawableTint="#64748B"
                             android:gravity="center_vertical"
-                            android:text="Áp dụng cho mọi suất chiếu • HSD: 30/11/2026"
+                            android:text="Áp dụng đơn từ 100.000 đ • Đồng bộ API CineMatchDB"
                             android:textColor="#64748B"
                             android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- VOUCHER 2: CINEVIP15 -->
+            <!-- VOUCHER 2: STARBUCK30K -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardVoucher2"
                 android:layout_width="match_parent"
@@ -373,7 +373,7 @@
                             android:backgroundTint="#F1F5F9"
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="3dp"
-                            android:text="CINEVIP15"
+                            android:text="STARBUCK30K"
                             android:textColor="#334155"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -409,7 +409,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Giảm 15% giá vé xem phim"
+                        android:text="Giảm 30.000 đ ưu đãi nhóm StarBuck"
                         android:textColor="#0F172A"
                         android:textSize="13.5sp"
                         android:textStyle="bold" />
@@ -422,7 +422,7 @@
                         android:drawablePadding="4dp"
                         android:drawableTint="#64748B"
                         android:gravity="center_vertical"
-                        android:text="Tối đa 40.000 đ cho thành viên • HSD: 15/12/2026"
+                        android:text="Áp dụng đơn từ 150.000 đ • Đồng bộ API CineMatchDB"
                         android:textColor="#64748B"
                         android:textSize="11sp" />
                 </LinearLayout>
