@@ -68,15 +68,112 @@ class FriendRequestsFragment : Fragment() {
         }
     }
 
-    // Lỗi 5: Cập nhật badge tab Đã nhận và Đã gửi động
+    // Lỗi 5: Cập nhật badge tab Đã nhận và Đã gửi động (gồm cả lời mời đến từ API thật)
     private fun updateBadgesAndVisibility() {
         val remainingReceived = CineConnectStateManager.getReceivedRequests()
         binding.tvReceivedBadge.text = remainingReceived.size.toString()
         binding.cardRequest1.visibility = if (remainingReceived.any { it.name == "Nguyễn Thảo Ly" }) View.VISIBLE else View.GONE
         binding.cardRequest2.visibility = if (remainingReceived.any { it.name == "Đặng Tuấn Kiệt" }) View.VISIBLE else View.GONE
 
+        renderDynamicIncomingRequests(remainingReceived)
+
         val sentList = CineConnectStateManager.getSentRequests()
         binding.tvSentBadge.text = sentList.size.toString()
+    }
+
+    private fun renderDynamicIncomingRequests(receivedList: List<CineConnectStateManager.CineUser>) {
+        val container = binding.layoutReceivedContainer
+        val toRemove = mutableListOf<View>()
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child.tag == "dynamic_incoming_request") {
+                toRemove.add(child)
+            }
+        }
+        toRemove.forEach { container.removeView(it) }
+
+        val dynamicUsers = receivedList.filter { it.name != "Nguyễn Thảo Ly" && it.name != "Đặng Tuấn Kiệt" }
+        val density = resources.displayMetrics.density
+
+        for (user in dynamicUsers) {
+            val card = CardView(requireContext()).apply {
+                tag = "dynamic_incoming_request"
+                radius = 20f * density
+                cardElevation = 1f * density
+                setCardBackgroundColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (12 * density).toInt() }
+            }
+
+            val content = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                val p = (16 * density).toInt()
+                setPadding(p, p, p, p)
+            }
+
+            val tvName = TextView(requireContext()).apply {
+                text = user.name
+                textSize = 14.5f
+                setTextColor(Color.parseColor("#0F172A"))
+                setTypeface(null, Typeface.BOLD)
+            }
+            val tvMeta = TextView(requireContext()).apply {
+                text = "Lời mời từ API • ${user.matchPercent}% khớp gu • ${user.genres.joinToString(", ")}"
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#64748B"))
+                setPadding(0, (3 * density).toInt(), 0, (10 * density).toInt())
+            }
+
+            val btnRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val btnAccept = MaterialButton(requireContext()).apply {
+                text = "Chấp nhận"
+                isAllCaps = false
+                textSize = 12f
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        context?.let { CineConnectStateManager.acceptFriendRequestSync(it, user.name) }
+                        if (isAdded && _binding != null) {
+                            updateBadgesAndVisibility()
+                            showCineMessage("Đã đồng ý kết bạn với ${user.name}")
+                        }
+                    }
+                }
+            }
+            val btnDecline = MaterialButton(requireContext()).apply {
+                text = "Từ chối"
+                isAllCaps = false
+                textSize = 12f
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
+                setTextColor(Color.parseColor("#334155"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (8 * density).toInt()
+                }
+                setOnClickListener {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        context?.let { CineConnectStateManager.declineFriendRequestSync(it, user.name) }
+                        if (isAdded && _binding != null) {
+                            updateBadgesAndVisibility()
+                            showCineMessage("Đã từ chối lời mời của ${user.name}")
+                        }
+                    }
+                }
+            }
+
+            btnRow.addView(btnAccept)
+            btnRow.addView(btnDecline)
+            content.addView(tvName)
+            content.addView(tvMeta)
+            content.addView(btnRow)
+            card.addView(content)
+            container.addView(card)
+        }
     }
 
     private fun renderDynamicSentRequests() {

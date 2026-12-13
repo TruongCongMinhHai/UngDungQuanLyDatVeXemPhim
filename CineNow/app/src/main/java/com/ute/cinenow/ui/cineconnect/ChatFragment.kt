@@ -2,16 +2,22 @@ package com.ute.cinenow.ui.cineconnect
 
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.cardview.widget.CardView
 import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentChatBinding
@@ -26,6 +32,8 @@ class ChatFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var friendName: String = "Thảo Vy"
+    private var initialStaticChildCount: Int = 0
+    private val dynamicMessageViews = mutableListOf<View>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,6 +53,7 @@ class ChatFragment : Fragment() {
         }
 
         binding.header.title = "Trò chuyện"
+        initialStaticChildCount = binding.layoutChatMessages.childCount
         loadFriendProfile()
         setupHeader()
         setupTopInviteAndSuggestions()
@@ -58,15 +67,198 @@ class ChatFragment : Fragment() {
         val ctx = context ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             if (CineConnectStateManager.syncConversationFromApi(ctx, friendName) && isAdded && _binding != null) {
-                val syncedMessages = CineConnectStateManager.getMessages(friendName)
-                syncedMessages.forEach { msg ->
-                    if (msg.isMe && !msg.isMovieInvite) {
-                        appendSentMessage(msg.message, msg.time)
-                    }
-                }
-                renderChatHistory()
+                renderLiveApiMessages(CineConnectStateManager.getMessages(friendName))
             }
         }
+    }
+
+    private fun renderLiveApiMessages(messages: List<CineConnectStateManager.ChatMessage>) {
+        for (i in 1 until initialStaticChildCount) {
+            binding.layoutChatMessages.getChildAt(i)?.visibility = View.GONE
+        }
+        dynamicMessageViews.forEach { binding.layoutChatMessages.removeView(it) }
+        dynamicMessageViews.clear()
+
+        if (messages.isEmpty()) {
+            val emptyTv = TextView(requireContext()).apply {
+                text = "Chưa có tin nhắn nào với $friendName. Hãy gửi lời chào đầu tiên!"
+                setTextColor("#64748B".toColorInt())
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(24, 36, 24, 24)
+            }
+            dynamicMessageViews.add(emptyTv)
+            binding.layoutChatMessages.addView(emptyTv)
+            return
+        }
+
+        for (msg in messages) {
+            val view = if (msg.isMovieInvite) {
+                buildDynamicInviteCard(msg)
+            } else if (msg.isMe) {
+                buildSentBubbleView(msg.message, msg.time)
+            } else {
+                buildReceivedBubbleView(msg.senderName, msg.message, msg.time)
+            }
+            dynamicMessageViews.add(view)
+            binding.layoutChatMessages.addView(view)
+        }
+
+        binding.scrollChatMessages.post {
+            if (_binding != null) {
+                binding.scrollChatMessages.fullScroll(View.FOCUS_DOWN)
+            }
+        }
+    }
+
+    private fun buildSentBubbleView(text: String, time: String): View {
+        return TextView(requireContext()).apply {
+            this.text = "$text\n$time"
+            setTextColor("#FFFFFF".toColorInt())
+            textSize = 12f
+            setBackgroundResource(R.drawable.bg_rounded_icon)
+            backgroundTintList = ColorStateList.valueOf("#5B3DF5".toColorInt())
+            setPadding(28, 20, 28, 20)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 14
+                marginStart = 120
+                gravity = Gravity.END
+            }
+        }
+    }
+
+    private fun buildReceivedBubbleView(senderName: String, text: String, time: String): View {
+        return TextView(requireContext()).apply {
+            this.text = "$senderName • $time\n$text"
+            setTextColor("#0F172A".toColorInt())
+            textSize = 12f
+            setBackgroundResource(R.drawable.bg_rounded_icon)
+            backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+            setPadding(28, 20, 28, 20)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 14
+                marginEnd = 120
+                gravity = Gravity.START
+            }
+        }
+    }
+
+    private fun buildDynamicInviteCard(msg: CineConnectStateManager.ChatMessage): View {
+        val density = resources.displayMetrics.density
+        val card = CardView(requireContext()).apply {
+            radius = 16f * density
+            cardElevation = 2f * density
+            setCardBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (14 * density).toInt()
+            }
+        }
+
+        val box = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (14 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+
+        val title = TextView(requireContext()).apply {
+            text = "Lời mời xem phim: ${msg.movieTitle ?: "CineNow"}"
+            setTextColor("#4F46E5".toColorInt())
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+        val body = TextView(requireContext()).apply {
+            text = "${msg.senderName} (${msg.time}): ${msg.message}"
+            setTextColor("#334155".toColorInt())
+            textSize = 12f
+            setPadding(0, (4 * density).toInt(), 0, (6 * density).toInt())
+        }
+        val statusText = TextView(requireContext()).apply {
+            text = when (msg.inviteStatus) {
+                "DA_CHAP_NHAN" -> "Trạng thái: Đã chấp nhận"
+                "DA_TU_CHOI" -> "Trạng thái: Đã từ chối"
+                else -> "Trạng thái: Chờ phản hồi"
+            }
+            setTextColor(
+                when (msg.inviteStatus) {
+                    "DA_CHAP_NHAN" -> "#059669".toColorInt()
+                    "DA_TU_CHOI" -> "#DC2626".toColorInt()
+                    else -> "#B45309".toColorInt()
+                }
+            )
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+        }
+
+        box.addView(title)
+        box.addView(body)
+        box.addView(statusText)
+
+        if (!msg.isMe && msg.apiMessageId > 0L && (msg.inviteStatus == null || msg.inviteStatus == "CHO_PHAN_HOI")) {
+            val row = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (10 * density).toInt() }
+            }
+            val btnAccept = MaterialButton(requireContext()).apply {
+                text = "Chấp nhận"
+                isAllCaps = false
+                textSize = 11.5f
+                backgroundTintList = ColorStateList.valueOf("#4F46E5".toColorInt())
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val btnDecline = MaterialButton(requireContext()).apply {
+                text = "Từ chối"
+                isAllCaps = false
+                textSize = 11.5f
+                backgroundTintList = ColorStateList.valueOf("#F1F5F9".toColorInt())
+                setTextColor("#334155".toColorInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (8 * density).toInt()
+                }
+            }
+
+            btnAccept.setOnClickListener {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val ok = context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, true) } ?: false
+                    if (ok && isAdded && _binding != null) {
+                        statusText.text = "Trạng thái: Đã chấp nhận"
+                        statusText.setTextColor("#059669".toColorInt())
+                        row.visibility = View.GONE
+                        showCineMessage("Đã chấp nhận lời mời xem phim", subtitle = msg.movieTitle)
+                    }
+                }
+            }
+            btnDecline.setOnClickListener {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val ok = context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, false) } ?: false
+                    if (ok && isAdded && _binding != null) {
+                        statusText.text = "Trạng thái: Đã từ chối"
+                        statusText.setTextColor("#DC2626".toColorInt())
+                        row.visibility = View.GONE
+                        showCineMessage("Đã từ chối lời mời xem phim")
+                    }
+                }
+            }
+
+            row.addView(btnAccept)
+            row.addView(btnDecline)
+            box.addView(row)
+        }
+
+        card.addView(box)
+        return card
     }
 
     private fun loadFriendProfile() {
@@ -241,24 +433,9 @@ class ChatFragment : Fragment() {
     }
 
     private fun appendSentMessage(text: String, time: String) {
-        val bubble = TextView(requireContext()).apply {
-            this.text = text
-            setTextColor("#FFFFFF".toColorInt())
-            textSize = 12f
-            setBackgroundResource(R.drawable.bg_rounded_icon)
-            backgroundTintList = ColorStateList.valueOf("#5B3DF5".toColorInt())
-            setPadding(28, 22, 28, 22)
-        }
-        val params = android.widget.LinearLayout.LayoutParams(
-            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = 16
-            marginStart = 120
-            gravity = android.view.Gravity.END
-        }
-
-        binding.layoutChatMessages.addView(bubble, params)
+        val bubble = buildSentBubbleView(text, time)
+        dynamicMessageViews.add(bubble)
+        binding.layoutChatMessages.addView(bubble)
     }
     override fun onDestroyView() {
         super.onDestroyView()

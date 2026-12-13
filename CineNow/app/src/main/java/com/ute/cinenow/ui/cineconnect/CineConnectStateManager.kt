@@ -45,7 +45,8 @@ object CineConnectStateManager {
         val movieTitle: String? = null,
         val movieShowtime: String? = null,
         val movieCinema: String? = null,
-        val apiMessageId: Long = 0L
+        val apiMessageId: Long = 0L,
+        val inviteStatus: String? = null
     )
 
     var isSyncedWithApi: Boolean = false
@@ -428,7 +429,8 @@ object CineConnectStateManager {
                     isMovieInvite = dto.loaiTinNhan == "MOI_XEM_PHIM",
                     movieTitle = dto.tenPhim,
                     movieShowtime = dto.thoiGianMoiChieu,
-                    apiMessageId = dto.maTinNhan
+                    apiMessageId = dto.maTinNhan,
+                    inviteStatus = dto.trangThaiLoiMoi
                 )
             }.toMutableList()
 
@@ -520,6 +522,21 @@ object CineConnectStateManager {
                     noiDung = noiDung
                 )
             )
+            resp.isSuccessful
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun respondMovieInviteSync(
+        context: Context,
+        messageId: Long,
+        accept: Boolean
+    ): Boolean {
+        if (messageId <= 0L || !TokenManager(context).isLoggedIn()) return false
+        return try {
+            val api = ApiClient.service<CineConnectApiService>(context)
+            val resp = api.respondMovieInvitation(messageId, RespondInviteBody(accept))
             resp.isSuccessful
         } catch (_: Exception) {
             false
