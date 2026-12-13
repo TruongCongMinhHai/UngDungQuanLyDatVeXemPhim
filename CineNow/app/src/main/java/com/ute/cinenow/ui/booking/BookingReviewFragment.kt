@@ -59,8 +59,23 @@ class BookingReviewFragment : Fragment() {
         movieTitle = passedTitle.ifBlank { movie.title }
         BookingDraft.movieTitle = movieTitle
 
-        // Đồng bộ danh sách ghế và tổng tiền từ SeatSelectionFragment hoặc BookingDraft
+        // Đồng bộ đầy đủ thông tin suất chiếu, ghế, mã ghế API và phiên giữ ghế từ SeatSelectionFragment
+        val passedShowtimeId = arguments?.getInt("arg_showtime_id", 0) ?: 0
+        if (passedShowtimeId > 0) {
+            BookingDraft.showtimeId = passedShowtimeId
+            BookingDraft.isFromApi = true
+        }
+        arguments?.getString("showtime")?.takeIf { it.isNotBlank() }?.let { BookingDraft.showTime = it }
+        arguments?.getString("cinema")?.takeIf { it.isNotBlank() }?.let { BookingDraft.cinemaShortName = it }
+        arguments?.getString("cinemaFull")?.takeIf { it.isNotBlank() }?.let { BookingDraft.cinemaName = it }
+        arguments?.getString("roomName")?.takeIf { it.isNotBlank() }?.let { BookingDraft.roomName = it }
+        arguments?.getString("dateLabel")?.takeIf { it.isNotBlank() }?.let { BookingDraft.showDateLabel = it }
+        arguments?.getString("format")?.takeIf { it.isNotBlank() }?.let { BookingDraft.format = it }
+
         val passedSeats = arguments?.getStringArrayList("arg_selected_seats")
+        val passedSeatIds = arguments?.getIntegerArrayList("arg_selected_seat_ids")
+        val passedHoldId = arguments?.getString("arg_hold_session_id")?.takeIf { it.isNotBlank() }
+        val passedHoldExpires = arguments?.getString("arg_hold_expires_at")?.takeIf { it.isNotBlank() }
         val passedPrice = arguments?.getLong("arg_total_price", 0L) ?: 0L
 
         seatCodes = when {
@@ -75,10 +90,19 @@ class BookingReviewFragment : Fragment() {
             else -> 330_000L
         }
 
-        if (BookingDraft.selectedSeatCodes.isEmpty() && !passedSeats.isNullOrEmpty()) {
+        if (!passedSeats.isNullOrEmpty()) {
             BookingDraft.selectedSeatCodes = passedSeats
         }
-        if (BookingDraft.seatTotalPrice <= 0L && passedPrice > 0L) {
+        if (!passedSeatIds.isNullOrEmpty()) {
+            BookingDraft.selectedSeatIds = passedSeatIds
+        }
+        if (passedHoldId != null) {
+            BookingDraft.holdSessionId = passedHoldId
+        }
+        if (passedHoldExpires != null) {
+            BookingDraft.holdExpiresAt = passedHoldExpires
+        }
+        if (passedPrice > 0L) {
             BookingDraft.seatTotalPrice = passedPrice
         }
 
