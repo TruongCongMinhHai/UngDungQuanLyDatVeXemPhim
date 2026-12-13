@@ -1,6 +1,14 @@
 package com.ute.cinenow.ui.tickets
 
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import com.ute.cinenow.R
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 data class TicketDetailModel(
     val ticketKey: String,
@@ -119,5 +127,79 @@ object TicketDataRepository {
 
     fun getTicket(key: String?): TicketDetailModel {
         return tickets[key] ?: tickets["dune"]!!
+    }
+
+    fun resolvePosterRes(posterPath: String?, movieTitle: String): Int {
+        val text = "${posterPath.orEmpty()} $movieTitle".lowercase()
+        return when {
+            text.contains("mai") -> R.drawable.poster_mai
+            text.contains("ngoại") || text.contains("ngoai") || text.contains("gia tài") ->
+                R.drawable.poster_gia_tai_cua_ngoai
+            else -> R.drawable.poster_hanh_tinh_cat_2
+        }
+    }
+
+    fun formatVnd(amount: Double): String {
+        val symbols = DecimalFormatSymbols(Locale.US).apply { groupingSeparator = '.' }
+        val formatter = DecimalFormat("#,###", symbols)
+        return "${formatter.format(amount.toLong())}đ"
+    }
+
+    fun formatTime(timeStr: String?): String {
+        if (timeStr.isNullOrBlank()) return "--:--"
+        return if (timeStr.length >= 5) timeStr.substring(0, 5) else timeStr
+    }
+
+    fun formatDate(isoDate: String?): String {
+        if (isoDate.isNullOrBlank()) return "--/--/----"
+        val datePart = if (isoDate.length >= 10) isoDate.substring(0, 10) else isoDate
+        return try {
+            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(datePart)
+            if (parsed != null) SimpleDateFormat("dd/MM/yyyy", Locale.US).format(parsed) else datePart
+        } catch (_: Exception) {
+            datePart
+        }
+    }
+
+    fun formatDayOfWeek(isoDate: String?): String {
+        if (isoDate.isNullOrBlank()) return ""
+        val datePart = if (isoDate.length >= 10) isoDate.substring(0, 10) else isoDate
+        return try {
+            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(datePart) ?: return ""
+            val cal = Calendar.getInstance().apply { time = parsed }
+            when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.SUNDAY -> "Chủ Nhật"
+                Calendar.MONDAY -> "Thứ Hai"
+                Calendar.TUESDAY -> "Thứ Ba"
+                Calendar.WEDNESDAY -> "Thứ Tư"
+                Calendar.THURSDAY -> "Thứ Năm"
+                Calendar.FRIDAY -> "Thứ Sáu"
+                Calendar.SATURDAY -> "Thứ Bảy"
+                else -> ""
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun statusLabel(trangThaiVe: String, coHoanTien: Boolean = false): String {
+        return when (trangThaiVe.uppercase()) {
+            "SAP_XEM" -> "Sắp xem"
+            "DA_DUNG" -> "Đã sử dụng"
+            "DA_HUY" -> if (coHoanTien) "Đã hủy (Đã hoàn tiền)" else "Đã hủy"
+            else -> trangThaiVe
+        }
+    }
+
+    fun collectTextViews(root: View): List<TextView> {
+        val result = mutableListOf<TextView>()
+        if (root is TextView) {
+            result.add(root)
+        } else if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                result.addAll(collectTextViews(root.getChildAt(i)))
+            }
+        }
+        return result
     }
 }

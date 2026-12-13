@@ -8,12 +8,24 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentCreateRoomBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.CinemaDto
+import com.ute.cinenow.network.CineTogetherApiService
+import com.ute.cinenow.network.CreateRoomRequest
+import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class CreateRoomFragment : Fragment() {
 
@@ -24,6 +36,8 @@ class CreateRoomFragment : Fragment() {
     private var selectedMemberCount = "4 người"
     private var isAutoSplitBill = true
 
+    private var dbCinemas: List<CinemaDto> = emptyList()
+    private var selectedCinemaId: Int? = null
     private var selectedCinema = "CGV Landmark 81 (Bình Thạnh)"
     private val cinemaAreas = arrayOf(
         "CGV Landmark 81 (Bình Thạnh)",
@@ -58,31 +72,51 @@ class CreateRoomFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setupInteractiveSelectors()
         setupCinemaSelector()
+        loadCinemasFromApi()
         setupActions()
-        // Thiết lập trạng thái ban đầu của Switch
         updateSplitBillCardVisual(binding.switchSplitBill.isChecked)
     }
 
     private fun setupCinemaSelector() {
-        // Gán danh sách rạp vào dropdown
         binding.actvCinema.setSimpleItems(cinemaAreas)
-
-        // Đặt giá trị mặc định ban đầu
         binding.actvCinema.setText(selectedCinema, false)
 
-        // Khi người dùng chạm chọn một rạp từ danh sách
         binding.actvCinema.setOnItemClickListener { _, _, position, _ ->
-            selectedCinema = cinemaAreas[position]
+            if (dbCinemas.isNotEmpty() && position in dbCinemas.indices) {
+                selectedCinema = dbCinemas[position].tenRap
+                selectedCinemaId = dbCinemas[position].maRapChieu
+            } else if (position in cinemaAreas.indices) {
+                selectedCinema = cinemaAreas[position]
+                selectedCinemaId = null
+            }
         }
 
-        // Chạm vào ô sẽ xổ danh sách lựa chọn ra ngay
         binding.actvCinema.setOnClickListener {
             binding.actvCinema.showDropDown()
         }
     }
 
+    private fun loadCinemasFromApi() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CatalogApiService>(requireContext())
+                val response = service.getCinemas()
+                val list = response.body()?.data.orEmpty()
+                if (_binding == null || list.isEmpty()) return@launch
+
+                dbCinemas = list
+                val names = list.map { it.tenRap }.toTypedArray()
+                binding.actvCinema.setSimpleItems(names)
+                selectedCinema = list.first().tenRap
+                selectedCinemaId = list.first().maRapChieu
+                binding.actvCinema.setText(selectedCinema, false)
+            } catch (_: Exception) {
+                // Giữ danh sách rạp mặc định nếu chưa kết nối được API
+            }
+        }
+    }
+
     private fun setupInteractiveSelectors() {
-        // 1. Tương tác chọn Thời gian dự kiến
         val timeChips = listOf(
             binding.chipTimeWeekend to "Cuối tuần này",
             binding.chipTimeTonight to "Tối nay (sau 19h)",
@@ -97,7 +131,6 @@ class CreateRoomFragment : Fragment() {
             }
         }
 
-        // 2. Tương tác chọn Số lượng thành viên tối đa
         val memberChips = listOf(
             binding.chipMember2 to "2 người",
             binding.chipMember4 to "4 người",
@@ -113,7 +146,6 @@ class CreateRoomFragment : Fragment() {
             }
         }
 
-        // 3. Tương tác Bật / Tắt tính năng Chia tiền vé tự động
         binding.switchSplitBill.setOnCheckedChangeListener { _, isChecked ->
             isAutoSplitBill = isChecked
             updateSplitBillCardVisual(isChecked)
@@ -138,14 +170,12 @@ class CreateRoomFragment : Fragment() {
         val offThumbColor = Color.parseColor("#94A3B8")
 
         if (isChecked) {
-            // Khi BẬT: viền tím, nền tím nhạt, switch tím
             binding.cardSplitBill.strokeColor = primaryColor
             binding.cardSplitBill.strokeWidth = 3
             binding.cardSplitBill.setCardBackgroundColor(ColorStateList.valueOf(containerColor))
             binding.switchSplitBill.trackTintList = ColorStateList.valueOf(primaryColor)
             binding.switchSplitBill.thumbTintList = ColorStateList.valueOf(whiteColor)
         } else {
-            // Khi TẮT: viền xám, nền trắng, switch xám tắt hoàn toàn
             binding.cardSplitBill.strokeColor = outlineColor
             binding.cardSplitBill.strokeWidth = 2
             binding.cardSplitBill.setCardBackgroundColor(ColorStateList.valueOf(whiteColor))
@@ -181,16 +211,7 @@ class CreateRoomFragment : Fragment() {
 
         binding.btnSubmitCreateRoom.setOnClickListener {
             it.animatePress {
-                val roomName = binding.etRoomName.text?.toString()?.trim().orEmpty()
-                if (roomName.isEmpty()) {
-                    binding.tilRoomName.error = "Vui lòng nhập tên cho phòng xem phim"
-                    binding.etRoomName.requestFocus()
-                    return@animatePress
-                }
-
-                val randomPin = (100000..999999).random()
-                showCineMessage("Tạo phòng '$roomName' thành công! Mã PIN: $randomPin")
-                findNavController().navigate(R.id.votingRoomFragment)
+                submitCreateRoom()
             }
         }
 
@@ -199,6 +220,87 @@ class CreateRoomFragment : Fragment() {
                 findNavController().popBackStack()
             }
         }
+    }
+
+    private fun submitCreateRoom() {
+        val roomName = binding.etRoomName.text?.toString()?.trim().orEmpty()
+        if (roomName.isEmpty()) {
+            binding.tilRoomName.error = "Vui lòng nhập tên cho phòng xem phim"
+            binding.etRoomName.requestFocus()
+            return
+        }
+
+        val tokenManager = TokenManager(requireContext())
+        if (!tokenManager.isLoggedIn()) {
+            val randomPin = (100000..999999).random()
+            showCineMessage("Tạo phòng '$roomName' thành công! Mã PIN: $randomPin")
+            findNavController().navigate(R.id.votingRoomFragment)
+            return
+        }
+
+        binding.btnSubmitCreateRoom.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(requireContext())
+                val response = service.createRoom(
+                    CreateRoomRequest(
+                        tenPhong = roomName,
+                        maRapChieu = selectedCinemaId,
+                        thoiGianDuKien = buildIsoExpectedTime(selectedTime),
+                        soThanhVienToiDa = parseMaxMembers(selectedMemberCount),
+                        tuDongChiaTien = isAutoSplitBill
+                    )
+                )
+
+                if (_binding == null) return@launch
+                binding.btnSubmitCreateRoom.isEnabled = true
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true && body.data != null) {
+                    val room = body.data
+                    showCineMessage("Tạo phòng '${room.tenPhong}' thành công! Mã PIN: ${room.maPinPhong}")
+                    findNavController().navigate(
+                        R.id.votingRoomFragment,
+                        bundleOf("room_id" to room.maPhongXemChung)
+                    )
+                } else {
+                    val errorMsg = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: body?.message
+                        ?: "Không thể tạo phòng (${response.code()})"
+                    showCineMessage(errorMsg)
+                }
+            } catch (ex: Exception) {
+                if (_binding != null) {
+                    binding.btnSubmitCreateRoom.isEnabled = true
+                    showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
+                }
+            }
+        }
+    }
+
+    private fun parseMaxMembers(label: String): Int {
+        return when {
+            label.startsWith("2") -> 2
+            label.startsWith("6") -> 6
+            label.startsWith("8") -> 8
+            else -> 4
+        }
+    }
+
+    private fun buildIsoExpectedTime(timeLabel: String): String {
+        val cal = Calendar.getInstance()
+        when {
+            timeLabel.contains("Ngày mai") -> cal.add(Calendar.DAY_OF_YEAR, 1)
+            timeLabel.contains("Cuối tuần") -> {
+                val daysUntilSat = (Calendar.SATURDAY - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                cal.add(Calendar.DAY_OF_YEAR, if (daysUntilSat == 0) 7 else daysUntilSat)
+            }
+        }
+        cal.set(Calendar.HOUR_OF_DAY, 19)
+        cal.set(Calendar.MINUTE, 30)
+        cal.set(Calendar.SECOND, 0)
+        return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(cal.time)
     }
 
     private fun View.animatePress(action: () -> Unit) {

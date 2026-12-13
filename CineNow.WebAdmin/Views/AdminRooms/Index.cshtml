@@ -1,0 +1,99 @@
+﻿@model List<AdminRoomListItemDto>
+@{
+    ViewData["Title"] = "Giám sát Phòng CineTogether";
+    var status = ViewBag.Status as string ?? "";
+    var search = ViewBag.Search as string ?? "";
+    var apiError = ViewBag.ApiError as string;
+
+    (string css, string text) GetRoomBadge(string st) => st switch
+    {
+        "DANG_BINH_CHON" => ("pill-primary", "Đang bình chọn"),
+        "DA_CHOT_PHIM" => ("pill-success", "Đã chốt phim"),
+        "DA_DAT_VE" => ("pill-success", "Đã đặt vé"),
+        "DA_HUY" => ("pill-danger", "Đã hủy"),
+        _ => ("pill-muted", st)
+    };
+}
+
+@if (!string.IsNullOrWhiteSpace(apiError))
+{
+    <div class="alert alert-danger">@apiError</div>
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <h2 class="card-title">Danh sách phòng xem chung CineTogether (@Model.Count)</h2>
+    </div>
+
+    <form method="get" asp-action="Index" class="filter-bar">
+        <input type="text" name="search" value="@search" class="input" style="min-width:260px;"
+               placeholder="Tìm theo tên phòng, mã PIN, tên trưởng phòng..." />
+
+        <select name="status" class="select">
+            <option value="">Tất cả trạng thái</option>
+            <option value="DANG_BINH_CHON" selected="@(status == "DANG_BINH_CHON")">Đang bình chọn</option>
+            <option value="DA_CHOT_PHIM" selected="@(status == "DA_CHOT_PHIM")">Đã chốt phim</option>
+            <option value="DA_DAT_VE" selected="@(status == "DA_DAT_VE")">Đã đặt vé</option>
+            <option value="DA_HUY" selected="@(status == "DA_HUY")">Đã hủy</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary">Lọc &amp; Tìm kiếm</button>
+        <a asp-action="Index" class="btn btn-outline">Đặt lại</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Mã PIN</th>
+                    <th>Tên phòng &amp; Rạp</th>
+                    <th>Trưởng phòng</th>
+                    <th>Thành viên</th>
+                    <th>Phim chốt</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" style="text-align:center;color:var(--cine-muted);padding:24px;">
+                            Chưa có phòng xem chung nào phù hợp.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var r in Model)
+                    {
+                        var badge = GetRoomBadge(r.TrangThaiPhong);
+                        <tr>
+                            <td><code>#@r.MaPinPhong</code></td>
+                            <td>
+                                <div style="font-weight:700;">@r.TenPhong</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">
+                                    @r.TenRap • Dự kiến @r.ThoiGianDuKien.ToString("dd/MM/yyyy HH:mm")
+                                </div>
+                            </td>
+                            <td>@r.TenTruongPhong</td>
+                            <td>
+                                <strong>@r.SoThanhVienHienTai/@r.SoThanhVienToiDa</strong>
+                                <div style="font-size:12px;color:var(--cine-muted);">
+                                    @(r.TuDongChiaTien ? "Tự động chia tiền" : "Tự thanh toán")
+                                </div>
+                            </td>
+                            <td>@(r.TenPhimChot ?? "Chưa chốt")</td>
+                            <td><span class="pill @badge.css">@badge.text</span></td>
+                            <td style="text-align:right;">
+                                <a asp-action="Detail" asp-route-id="@r.MaPhongXemChung" class="btn btn-outline">
+                                    Chi tiết
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
