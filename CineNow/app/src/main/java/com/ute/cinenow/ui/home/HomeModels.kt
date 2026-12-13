@@ -2,9 +2,6 @@ package com.ute.cinenow.ui.home
 
 import com.ute.cinenow.R
 
-// Dữ liệu giả lập cho màn Trang chủ (chưa nối dữ liệu thật).
-// posterRes: để ảnh poster thật vào res/drawable rồi đổi thành R.drawable.ten_anh
-
 data class CineMatchMovie(
     val title: String,
     val description: String,
@@ -15,7 +12,8 @@ data class CineMatchMovie(
     val price: String,
     val ageRating: String,
     val highlighted: Boolean,
-    val posterRes: Int = R.drawable.bg_poster_placeholder
+    val posterRes: Int = R.drawable.bg_poster_placeholder,
+    val movieId: Int = 0
 )
 
 data class HotMovie(
@@ -24,12 +22,39 @@ data class HotMovie(
     val duration: String,
     val rating: String,
     val ageRating: String,
-    val posterRes: Int = R.drawable.bg_poster_placeholder
+    val posterRes: Int = R.drawable.bg_poster_placeholder,
+    val movieId: Int = 0
 )
 
 data class UpcomingMovie(
     val title: String,
     val genre: String,
     val releaseDate: String,
-    val posterRes: Int = R.drawable.bg_poster_placeholder
+    val posterRes: Int = R.drawable.bg_poster_placeholder,
+    val movieId: Int = 0
 )
+
+fun resolveHomePosterRes(title: String, posterPath: String? = null): Int {
+    val key = "${posterPath.orEmpty()} $title".lowercase()
+    return when {
+        key.contains("hanh_tinh_cat") || key.contains("hành tinh cát") || key.contains("dune") ->
+            R.drawable.poster_hanh_tinh_cat_2
+        key.contains("deadpool") ->
+            R.drawable.poster_deadpool_wolverine
+        key.contains("manh_ghep") || key.contains("mảnh ghép") || key.contains("inside out") ->
+            R.drawable.poster_nhung_manh_ghep_cam_xuc
+        key.contains("gia_tai") || key.contains("gia tài") ->
+            R.drawable.poster_gia_tai_cua_ngoai
+        key.contains("mai") ->
+            R.drawable.poster_mai
+        key.contains("oppenheimer") ->
+            R.drawable.poster_oppenheimer
+        key.contains("ke_trom") || key.contains("inception") ->
+            R.drawable.poster_ke_trom_giac_mo
+        key.contains("tham_hiem") || key.contains("interstellar") ->
+            R.drawable.poster_tham_hiem_vu_tru
+        key.contains("vung_dat") || key.contains("linh hồn") ->
+            R.drawable.poster_vung_dat_linh_hon
+        else -> R.drawable.bg_poster_placeholder
+    }
+}
