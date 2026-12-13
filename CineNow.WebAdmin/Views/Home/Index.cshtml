@@ -1,0 +1,30 @@
+@model ApiHealthViewModel
+@{
+    ViewData["Title"] = "Tổng quan hệ thống";
+}
+
+<section class="card">
+    <h1>CineNow WebAdmin</h1>
+    <p>Ứng dụng quản trị ASP.NET Core MVC chạy độc lập và giao tiếp với <code>CineNow.WebAPI</code> qua HTTP.</p>
+
+    <div class="status-grid">
+        <div class="status-item">
+            <span class="label">Địa chỉ WebAPI (appsettings.json)</span>
+            <strong>@Model.ApiBaseUrl</strong>
+        </div>
+        <div class="status-item">
+            <span class="label">Trạng thái kết nối WebAPI</span>
+            <strong class="@(Model.IsApiReachable ? "badge-ok" : "badge-warn")">
+                @(Model.IsApiReachable ? "Đang hoạt động" : "Chưa kết nối")
+            </strong>
+        </div>
+        <div class="status-item">
+            <span class="label">Trạng thái SQL Server (CineMatchDB)</span>
+            <strong class="@(Model.IsDatabaseConnected ? "badge-ok" : "badge-warn")">
+                @(Model.IsDatabaseConnected ? "Đã kết nối" : "Chưa kết nối")
+            </strong>
+        </div>
+    </div>
+
+    <p class="status-message">@Model.StatusMessage</p>
+</section>

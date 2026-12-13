@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - CineNow WebAdmin</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="container topbar-inner">
+            <a class="brand" asp-controller="Home" asp-action="Index">CineNow WebAdmin</a>
+            <span class="subtitle">Nhóm StarBuck • ASP.NET Core MVC</span>
+        </div>
+    </header>
+    <main class="container main-content">
+        @RenderBody()
+    </main>
+</body>
+</html>

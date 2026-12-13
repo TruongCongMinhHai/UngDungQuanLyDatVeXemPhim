@@ -72,11 +72,13 @@
 - ViewBinding
 - Android Studio
 
-### Backend
-- Chưa triển khai / Đang cập nhật.
+### Backend & Web Admin (.NET 10 — `CineNow.sln`)
+- `CineNow.WebAPI/`: ASP.NET Core Web API (.NET 10), Entity Framework Core ánh xạ 42 bảng + View `V_GheDaDatTheoSuat`, JWT Auth, Swagger và API danh mục nền tảng.
+- `CineNow.WebAdmin/`: ASP.NET Core MVC (.NET 10) chạy độc lập, gọi `CineNow.WebAPI` qua `HttpClient` cấu hình trong `appsettings.json` (`ApiSettings:BaseUrl`).
+- Chạy đồng thời trong Visual Studio: mở `CineNow.sln` → Chuột phải Solution → **Properties** → **Multiple startup projects** → đặt cả `CineNow.WebAPI` và `CineNow.WebAdmin` là **Start** → nhấn **F5**.
 
 ### Database
-- Chưa triển khai / Đang cập nhật.
+- Microsoft SQL Server (`CineMatchDB`) tại `Database/dtb_CineNow.sql` (script chuẩn 42 bảng, view `V_GheDaDatTheoSuat`, trigger và 4 stored procedures; xem `Database/README.md` trước khi chạy).
 
 ## 🔧 Công cụ phát triển
 - Git / GitHub: Quản lý mã nguồn và làm việc nhóm.
