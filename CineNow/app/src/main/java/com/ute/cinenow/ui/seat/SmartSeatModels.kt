@@ -15,6 +15,7 @@ enum class SeatType(val displayName: String) : Serializable {
  */
 enum class SeatStatus : Serializable {
     AVAILABLE,  // Ghế trống có thể đặt
+    HELD,       // Ghế đang được người khác giữ tạm trên server
     BOOKED,     // Ghế đã có người mua
     BLOCKED     // Ghế bị khóa kỹ thuật / không khả dụng
 }
@@ -77,7 +78,8 @@ data class Seat(
     val positionY: Int,             // Vị trí hàng (1=A .. 8=H)
     val zone: SeatZone,             // Khu vực ghế
     val adjacencyGroup: Int = 1,    // Nhóm liền kề thực tế trong hàng
-    val price: Long                 // Giá ghế niêm yết
+    val price: Long,                // Giá ghế niêm yết
+    val apiSeatId: Int = 0          // Mã ghế thật từ CineMatchDB (0 nếu dùng MockSeatRepository)
 ) : Serializable
 
 /**
