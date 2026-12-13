@@ -22,6 +22,8 @@ import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -408,7 +410,25 @@ class BookingReviewFragment : Fragment() {
         )
     }
 
+    private fun releaseCurrentSeatHoldIfAny() {
+        val holdId = BookingDraft.holdSessionId?.takeIf { it.isNotBlank() } ?: return
+        val appContext = context?.applicationContext ?: return
+        BookingDraft.holdSessionId = null
+        BookingDraft.holdExpiresAt = null
+        if (!TokenManager(appContext).isLoggedIn()) return
+
+        // Dùng IO scope độc lập để lệnh nhả ghế không bị hủy khi Fragment popBackStack ngay lập tức
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ApiClient.service<BookingApiService>(appContext).releaseSeatHold(holdId)
+            } catch (_: Exception) {
+                // Nếu mạng gián đoạn, server sẽ tự giải phóng khi hết hạn hold
+            }
+        }
+    }
+
     private fun handleBackToSeats() {
+        releaseCurrentSeatHoldIfAny()
         val poppedNav = try { findNavController().popBackStack() } catch (_: Exception) { false }
         if (!poppedNav) {
             val poppedFrag = try {
