@@ -1,0 +1,209 @@
+@model AdminBookingDetailViewModel
+@{
+    ViewData["Title"] = $"Chi tiết đơn #{Model.BookingId}";
+    string StatusBadgeClass(string status) => status switch
+    {
+        "SAP_XEM" => "pill pill-paid",
+        "CHO_THANH_TOAN" => "pill pill-pending",
+        "DA_HUY" => "pill pill-cancelled",
+        "DA_SU_DUNG" => "pill pill-used",
+        _ => "pill pill-neutral"
+    };
+}
+
+<link rel="stylesheet" href="~/css/booking-admin.css" asp-append-version="true" />
+
+<div class="booking-wide">
+    <section class="card">
+        <div class="page-header">
+            <div>
+                <h1>Chi tiết đơn đặt vé #@Model.BookingId</h1>
+                <p class="page-sub">Chỉ hiển thị dữ liệu thật từ API <code>GET /api/admin/bookings/@Model.BookingId</code> (không sửa giao dịch thanh toán).</p>
+            </div>
+            <div class="btn-row">
+                <span class="source-pill">API thật: CineNow.WebAPI</span>
+                <a class="btn btn-secondary" asp-action="Index">← Danh sách đơn</a>
+                @if (Model.Booking is not null)
+                {
+                    <a class="btn btn-primary" asp-action="SeatMap" asp-route-showtimeId="@Model.Booking.MaSuatChieu">Xem sơ đồ ghế suất #@Model.Booking.MaSuatChieu</a>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-error">
+                @if (Model.ErrorStatusCode.HasValue)
+                {
+                    <strong>HTTP @Model.ErrorStatusCode:</strong>
+                }
+                @Model.ErrorMessage
+            </div>
+        }
+
+        @if (Model.Booking is not null)
+        {
+            var b = Model.Booking;
+            <div class="detail-grid">
+                <div class="detail-box">
+                    <h3>Thông tin đơn vé</h3>
+                    <dl class="kv-list">
+                        <dt>Mã vé</dt>
+                        <dd><strong>@b.MaVeCode</strong></dd>
+                        <dt>Trạng thái</dt>
+                        <dd><span class="@StatusBadgeClass(b.TrangThaiVe)">@b.TrangThaiVe</span></dd>
+                        <dt>Ngày đặt</dt>
+                        <dd>@b.NgayDat.ToString("dd/MM/yyyy HH:mm:ss")</dd>
+                        <dt>Hạn thanh toán</dt>
+                        <dd>@(b.ThoiGianHetHan?.ToString("dd/MM/yyyy HH:mm:ss") ?? "Không áp dụng / Đã hoàn tất")</dd>
+                        <dt>Ngày hủy</dt>
+                        <dd>@(b.NgayHuy?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</dd>
+                        <dt>Mã QR</dt>
+                        <dd><code>@(b.MaQR ?? "Chưa cấp (chờ thanh toán)")</code></dd>
+                        <dt>Voucher</dt>
+                        <dd>@(b.MaVoucher ?? "Không áp dụng")</dd>
+                    </dl>
+                </div>
+
+                <div class="detail-box">
+                    <h3>Khách hàng &amp; Suất chiếu</h3>
+                    <dl class="kv-list">
+                        <dt>Khách hàng</dt>
+                        <dd>@b.TenNguoiDung (ID #@b.MaNguoiDung)</dd>
+                        <dt>Email</dt>
+                        <dd>@b.EmailNguoiDung</dd>
+                        <dt>Số điện thoại</dt>
+                        <dd>@b.SoDienThoaiNguoiDung</dd>
+                        <dt>Phim</dt>
+                        <dd><strong>@b.TenPhim</strong> (@b.PhanLoaiTuoi)</dd>
+                        <dt>Rạp / Phòng</dt>
+                        <dd>@b.TenRap — @b.TenPhong @(string.IsNullOrWhiteSpace(b.Tang) ? "" : $"({b.Tang})")</dd>
+                        <dt>Định dạng</dt>
+                        <dd>@b.TenDinhDang</dd>
+                        <dt>Thời gian chiếu</dt>
+                        <dd>@b.NgayChieu.ToString("dd/MM/yyyy") • @b.GioBatDau.ToString("HH:mm")@(b.GioKetThuc.HasValue ? $" - {b.GioKetThuc.Value:HH:mm}" : "")</dd>
+                    </dl>
+                </div>
+
+                <div class="detail-box">
+                    <h3>Tổng hợp thanh toán</h3>
+                    <dl class="kv-list">
+                        <dt>Tổng tiền gốc</dt>
+                        <dd>@b.TongTienGoc.ToString("N0")đ</dd>
+                        <dt>Giảm theo hạng</dt>
+                        <dd>-@b.TienGiamHang.ToString("N0")đ</dd>
+                        <dt>Giảm voucher</dt>
+                        <dd>-@b.TienGiamVoucher.ToString("N0")đ</dd>
+                        <dt>Tổng thanh toán</dt>
+                        <dd><strong style="font-size:1.1rem;color:#065f46;">@b.TongThanhToan.ToString("N0")đ</strong></dd>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="detail-box" style="margin-bottom:16px;">
+                <h3>Danh sách ghế đã đặt (@b.Seats.Count ghế)</h3>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Ký hiệu ghế</th>
+                                <th>Loại ghế</th>
+                                <th>Giá vé áp dụng</th>
+                                <th>Trạng thái ghế vé</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var seat in b.Seats)
+                            {
+                                <tr>
+                                    <td><strong>@seat.KyHieuGhe</strong> (#@seat.MaGheNgoi)</td>
+                                    <td>@seat.TenLoaiGhe</td>
+                                    <td>@seat.GiaVeApDung.ToString("N0")đ</td>
+                                    <td><span class="pill @(seat.TrangThaiGheVe == "DA_DAT" ? "pill-paid" : "pill-cancelled")">@seat.TrangThaiGheVe</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="detail-box" style="margin-bottom:16px;">
+                <h3>Combo bắp nước (@b.Combos.Count mục)</h3>
+                @if (b.Combos.Count == 0)
+                {
+                    <p class="muted" style="margin:0;">Đơn này không kèm combo bắp nước.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Combo</th>
+                                    <th>Số lượng</th>
+                                    <th>Đơn giá</th>
+                                    <th>Thành tiền</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var combo in b.Combos)
+                                {
+                                    <tr>
+                                        <td>@combo.TenCombo</td>
+                                        <td>@combo.SoLuong</td>
+                                        <td>@combo.DonGiaApDung.ToString("N0")đ</td>
+                                        <td><strong>@combo.ThanhTien.ToString("N0")đ</strong></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="detail-box">
+                <h3>Lịch sử giao dịch thanh toán mô phỏng (@b.Payments.Count giao dịch)</h3>
+                @if (b.Payments.Count == 0)
+                {
+                    <p class="muted" style="margin:0;">Chưa có giao dịch thanh toán nào cho đơn này.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã GD</th>
+                                    <th>Phương thức</th>
+                                    <th>Loại</th>
+                                    <th>Số tiền</th>
+                                    <th>Mã đối tác</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thời gian</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var pay in b.Payments)
+                                {
+                                    <tr>
+                                        <td>#@pay.MaThanhToan</td>
+                                        <td>@pay.PhuongThuc</td>
+                                        <td>@pay.LoaiGiaoDich</td>
+                                        <td><strong>@pay.SoTien.ToString("N0")đ</strong></td>
+                                        <td><code>@(pay.MaGiaoDichDoiTac ?? "—")</code></td>
+                                        <td>
+                                            <span class="pill @(pay.TrangThai == "THANH_CONG" ? "pill-paid" : pay.TrangThai == "THAT_BAI" ? "pill-cancelled" : "pill-pending")">
+                                                @pay.TrangThai
+                                            </span>
+                                        </td>
+                                        <td>@pay.ThoiGianGiaoDich.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>

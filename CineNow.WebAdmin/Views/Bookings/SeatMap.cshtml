@@ -1,0 +1,207 @@
+@model AdminSeatMapViewModel
+@{
+    ViewData["Title"] = "Sơ đồ ghế & Trạng thái giữ ghế";
+    var currentUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    string SeatClass(string status) => status switch
+    {
+        "AVAILABLE" => "seat-tile seat-available",
+        "HELD" => "seat-tile seat-held",
+        "BOOKED" => "seat-tile seat-booked",
+        _ => "seat-tile seat-blocked"
+    };
+}
+
+<link rel="stylesheet" href="~/css/booking-admin.css" asp-append-version="true" />
+
+<div class="booking-wide">
+    <section class="card">
+        <div class="page-header">
+            <div>
+                <h1>Sơ đồ ghế &amp; Trạng thái giữ ghế theo suất</h1>
+                <p class="page-sub">Theo dõi trực tiếp ghế trống, ghế đang giữ tạm (kèm thời hạn), ghế đã đặt và bảo trì qua API.</p>
+            </div>
+            <div class="btn-row">
+                <span class="source-pill">API thật: CineNow.WebAPI</span>
+                <a class="btn btn-secondary" asp-action="Index">← Quản lý đơn đặt vé</a>
+            </div>
+        </div>
+
+        @if (Model.IsAuthenticated)
+        {
+            <div class="session-bar">
+                <div>
+                    Phiên Admin: <strong>@Model.AdminDisplayName</strong> (Vai trò: <strong>@Model.AdminRole</strong>) — Có hiển thị <code>maPhienGiu</code> &amp; nút giải phóng giữ ghế tạm.
+                </div>
+                <div class="btn-row">
+                    <form asp-action="CleanupExpired" method="post" style="display:inline;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-secondary btn-sm">Dọn ghế hết hạn</button>
+                    </form>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-info">
+                Bạn đang xem sơ đồ ghế ở chế độ công khai (chỉ xem trạng thái).
+                <a asp-action="Index">Đăng nhập tài khoản ADMIN</a> để xem mã phiên giữ ghế và giải phóng hold nếu cần.
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+        {
+            <div class="alert alert-success">@Model.SuccessMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-error">
+                @if (Model.ErrorStatusCode.HasValue)
+                {
+                    <strong>HTTP @Model.ErrorStatusCode:</strong>
+                }
+                @Model.ErrorMessage
+            </div>
+        }
+
+        <form method="get" asp-action="SeatMap" class="filter-form" style="grid-template-columns: 1fr auto;">
+            <div class="form-field">
+                <label for="showtimeId">Chọn suất chiếu cần kiểm tra sơ đồ ghế</label>
+                <select id="showtimeId" name="showtimeId">
+                    @foreach (var st in Model.Showtimes)
+                    {
+                        <option value="@st.MaSuatChieu" selected="@(Model.SelectedShowtimeId == st.MaSuatChieu)">
+                            #@st.MaSuatChieu — @st.TenPhim | @st.TenRap (@st.TenPhong - @st.TenDinhDang) | @st.NgayChieu.ToString("dd/MM/yyyy") @st.GioBatDau.ToString("HH:mm")
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="btn-row">
+                <button type="submit" class="btn btn-primary">Tải sơ đồ ghế</button>
+            </div>
+        </form>
+
+        @if (Model.SeatMap is not null)
+        {
+            var map = Model.SeatMap;
+            var rows = map.Seats
+                .GroupBy(s => s.HangGhe)
+                .OrderBy(g => g.Min(x => x.ToaDoY))
+                .ToList();
+            var activeHoldGroups = map.Seats
+                .Where(s => s.TrangThai == "HELD")
+                .GroupBy(s => s.MaPhienGiu)
+                .ToList();
+
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Tổng số ghế</span>
+                    <span class="kpi-value">@map.TongSoGhe</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Ghế trống (AVAILABLE)</span>
+                    <span class="kpi-value" style="color:#065f46;">@map.SoGheTrong</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Đang giữ tạm (HELD)</span>
+                    <span class="kpi-value" style="color:#b45309;">@map.SoGheDangGiu</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Đã đặt (BOOKED)</span>
+                    <span class="kpi-value" style="color:#991b1b;">@map.SoGheDaDat</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Bảo trì (BLOCKED)</span>
+                    <span class="kpi-value" style="color:#4b5563;">@map.SoGheBaoTri</span>
+                </div>
+            </div>
+
+            <div class="detail-box" style="margin-bottom:18px;">
+                <h3>@map.TenPhim — @map.TenRap (@map.TenPhong • @map.TenDinhDang)</h3>
+                <p class="muted" style="margin:0 0 10px 0;">
+                    Ngày chiếu: <strong>@map.NgayChieu.ToString("dd/MM/yyyy")</strong> lúc <strong>@map.GioBatDau.ToString("HH:mm")</strong> •
+                    Ngôn ngữ: <strong>@map.NgonNguChieu</strong> •
+                    Giá cơ bản: <strong>@map.GiaVeCoBan.ToString("N0")đ</strong> (+ phụ thu định dạng @map.PhuThuDinhDang.ToString("N0")đ)
+                </p>
+
+                <div class="seat-legend">
+                    <span class="legend-item"><span class="legend-swatch seat-available"></span> Trống</span>
+                    <span class="legend-item"><span class="legend-swatch seat-held"></span> Đang giữ tạm</span>
+                    <span class="legend-item"><span class="legend-swatch seat-booked"></span> Đã đặt</span>
+                    <span class="legend-item"><span class="legend-swatch seat-blocked"></span> Bảo trì</span>
+                </div>
+
+                <div class="screen-bar">MÀN HÌNH CHIẾU</div>
+
+                <div class="seat-grid-rows">
+                    @foreach (var row in rows)
+                    {
+                        <div class="seat-row">
+                            <span class="seat-row-label">@row.Key</span>
+                            @foreach (var seat in row.OrderBy(s => s.ToaDoX))
+                            {
+                                var titleText = $"{seat.KyHieuGhe} ({seat.TenLoaiGhe}) - {seat.GiaGhe:N0}đ - {seat.TrangThai}" +
+                                    (seat.HoldExpiresAt.HasValue ? $" (hết hạn {seat.HoldExpiresAt.Value:HH:mm:ss})" : "");
+                                <div class="@SeatClass(seat.TrangThai)" title="@titleText">
+                                    <strong>@seat.KyHieuGhe</strong>
+                                    <small>@((int)(seat.GiaGhe / 1000))k</small>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="detail-box">
+                <h3>Các ghế đang giữ tạm trên suất #@map.MaSuatChieu (@map.SoGheDangGiu ghế)</h3>
+                @if (map.SoGheDangGiu == 0)
+                {
+                    <p class="muted" style="margin:0;">Hiện không có ghế nào đang bị giữ tạm trên suất chiếu này.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã phiên giữ</th>
+                                    <th>Danh sách ghế</th>
+                                    <th>Hết hạn giữ</th>
+                                    <th>Thao tác Admin</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var grp in activeHoldGroups)
+                                {
+                                    var seatLabels = string.Join(", ", grp.Select(x => x.KyHieuGhe));
+                                    var expiresAt = grp.First().HoldExpiresAt;
+                                    <tr>
+                                        <td><code>@(grp.Key?.ToString() ?? "Ẩn (cần đăng nhập Admin)")</code></td>
+                                        <td><strong>@seatLabels</strong></td>
+                                        <td>@(expiresAt?.ToString("dd/MM/yyyy HH:mm:ss") ?? "—")</td>
+                                        <td>
+                                            @if (Model.IsAuthenticated && grp.Key.HasValue)
+                                            {
+                                                <form asp-action="ReleaseHold" method="post" style="display:inline;">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="holdSessionId" value="@grp.Key.Value" />
+                                                    <input type="hidden" name="showtimeId" value="@map.MaSuatChieu" />
+                                                    <button type="submit" class="btn btn-danger btn-sm">Giải phóng giữ ghế</button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span class="muted">Cần đăng nhập Admin</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+</div>

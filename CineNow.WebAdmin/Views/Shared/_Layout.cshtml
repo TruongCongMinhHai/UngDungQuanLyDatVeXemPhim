@@ -10,6 +10,11 @@
     <header class="topbar">
         <div class="container topbar-inner">
             <a class="brand" asp-controller="Home" asp-action="Index">CineNow WebAdmin</a>
+            <nav style="display:flex;gap:16px;align-items:center;font-size:0.92rem;">
+                <a asp-controller="Home" asp-action="Index" style="color:#e5e7eb;text-decoration:none;">Tổng quan</a>
+                <a asp-controller="Bookings" asp-action="Index" style="color:#e5e7eb;text-decoration:none;font-weight:600;">Đơn đặt vé</a>
+                <a asp-controller="Bookings" asp-action="SeatMap" style="color:#e5e7eb;text-decoration:none;font-weight:600;">Sơ đồ ghế</a>
+            </nav>
             <span class="subtitle">Nhóm StarBuck • ASP.NET Core MVC</span>
         </div>
     </header>
