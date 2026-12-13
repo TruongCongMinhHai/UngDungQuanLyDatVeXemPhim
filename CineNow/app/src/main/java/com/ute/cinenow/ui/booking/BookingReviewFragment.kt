@@ -9,12 +9,20 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentBookingReviewBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.BookingApiErrorParser
+import com.ute.cinenow.network.BookingApiService
+import com.ute.cinenow.network.CreateBookingRequestDto
+import com.ute.cinenow.network.MockPaymentRequestDto
+import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -24,11 +32,13 @@ class BookingReviewFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var movieTitle: String = "Hành Tinh Cát 2"
-    private var voucherCode: String = "CINEMAX20K"
-    private var voucherDiscount: Long = 20_000L
+    private var voucherCode: String = ""
+    private var voucherDiscount: Long = 0L
     private var paymentMethod: String = PaymentConfirmBottomSheet.METHOD_EWALLET
-    private var baseSubtotal: Long = 510_000L
-    private val memberDiscount: Long = 45_000L
+    private var baseSubtotal: Long = 330_000L
+    private var memberDiscount: Long = 0L
+    private var seatCodes: List<String> = emptyList()
+    private var isSubmittingBooking: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -43,20 +53,39 @@ class BookingReviewFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val passedTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: BookingDraft.movieTitle
         val movie = MovieDetailSamples.find(passedTitle)
-        movieTitle = movie.title
-        binding.imgMoviePoster.setImageResource(movie.posterRes)
+        movieTitle = passedTitle.ifBlank { movie.title }
+        BookingDraft.movieTitle = movieTitle
 
-        // Nhận danh sách ghế và tổng tiền từ màn SeatSelectionFragment
-        val selectedSeats = arguments?.getStringArrayList("arg_selected_seats")
+        // Đồng bộ danh sách ghế và tổng tiền từ SeatSelectionFragment hoặc BookingDraft
+        val passedSeats = arguments?.getStringArrayList("arg_selected_seats")
         val passedPrice = arguments?.getLong("arg_total_price", 0L) ?: 0L
-        if (passedPrice > 0L) {
-            baseSubtotal = passedPrice
-        }
-        if (!selectedSeats.isNullOrEmpty()) {
-            binding.tvTicketSeats.text = selectedSeats.joinToString(", ")
+
+        seatCodes = when {
+            !passedSeats.isNullOrEmpty() -> passedSeats
+            BookingDraft.selectedSeatCodes.isNotEmpty() -> BookingDraft.selectedSeatCodes
+            else -> listOf("F5", "F6")
         }
 
+        baseSubtotal = when {
+            passedPrice > 0L -> passedPrice
+            BookingDraft.seatTotalPrice > 0L -> BookingDraft.seatTotalPrice
+            else -> 330_000L
+        }
+
+        if (BookingDraft.selectedSeatCodes.isEmpty() && !passedSeats.isNullOrEmpty()) {
+            BookingDraft.selectedSeatCodes = passedSeats
+        }
+        if (BookingDraft.seatTotalPrice <= 0L && passedPrice > 0L) {
+            BookingDraft.seatTotalPrice = passedPrice
+        }
+
+        // Mặc định giảm giá thành viên nhẹ (5%) khi xem trước; server sẽ tính lại chính xác theo HangThanhVien
+        memberDiscount = if (BookingDraft.isFromApi) 0L else (baseSubtotal * 5L) / 100L
+
+        bindHeaderAndOrderDetails(movie.posterRes, movie.originalTitle, movie.ageRating)
         observeVoucherResult()
         updatePaymentSummary()
         setupPaymentSelection()
@@ -64,26 +93,64 @@ class BookingReviewFragment : Fragment() {
         observePaymentConfirm()
     }
 
+    private fun bindHeaderAndOrderDetails(posterRes: Int, originalTitle: String, ageRating: String) {
+        binding.imgMoviePoster.setImageResource(posterRes)
+        binding.tvReviewAgeRating.text = ageRating
+        binding.tvReviewFormat.text = BookingDraft.format.ifBlank { "IMAX 2D" }
+        binding.tvReviewMovieTitle.text = movieTitle
+        binding.tvReviewMovieSubtitle.text = "$originalTitle (${BookingDraft.language})"
+        binding.tvReviewCinemaRoom.text = "${BookingDraft.cinemaName} • ${BookingDraft.roomName}"
+        binding.tvReviewShowtime.text = BookingDraft.showTime
+        binding.tvReviewShowDate.text = BookingDraft.showDateLabel
+
+        val seatCount = seatCodes.size
+        val seatSummaryTag = BookingDraft.seatTypeSummary.ifBlank { "$seatCount Ghế" }
+        binding.tvReviewSeatBadge.text = seatSummaryTag
+        binding.tvReviewSeatLabel.text = "VỊ TRÍ GHẾ ($seatCount VÉ)"
+        binding.tvTicketSeats.text = seatCodes.joinToString(", ")
+
+        binding.tvTicketPriceLabel.text = "${seatCount}x Vé ${BookingDraft.format}"
+        binding.tvTicketPriceValue.text = formatCurrencyVnd(baseSubtotal)
+        binding.rowComboLine.visibility = View.GONE
+
+        if (memberDiscount > 0L) {
+            binding.tvMemberDiscountLabel.text = "Ưu đãi thành viên (-5%)"
+            binding.tvMemberDiscountAmount.text = "-${formatCurrencyVnd(memberDiscount)}"
+        } else {
+            binding.tvMemberDiscountLabel.text = "Ưu đãi hạng thành viên (tính khi xác nhận)"
+            binding.tvMemberDiscountAmount.text = "0 đ"
+        }
+
+        val tokenManager = TokenManager(requireContext())
+        if (tokenManager.isLoggedIn()) {
+            binding.tvCustomerName.text = tokenManager.getUserName().orEmpty().ifBlank { "Thành viên CineNow" }
+            binding.tvCustomerContact.text = tokenManager.getUserEmail().orEmpty().ifBlank { "Đã đăng nhập hệ thống" }
+        } else {
+            binding.tvCustomerName.text = "Khách chưa đăng nhập (chế độ xem trước)"
+            binding.tvCustomerContact.text = "Đăng nhập để lưu đơn thật lên CineNow API"
+        }
+    }
+
     private fun observeVoucherResult() {
-        // Nhận voucher qua savedStateHandle (Navigation Component)
         val savedStateHandle = findNavController().currentBackStackEntry?.savedStateHandle
         savedStateHandle?.getLiveData<String>("selected_voucher_code")
             ?.observe(viewLifecycleOwner) { code ->
                 voucherCode = code.orEmpty()
+                BookingDraft.voucherCode = voucherCode
                 updatePaymentSummary()
             }
         savedStateHandle?.getLiveData<Long>("selected_voucher_discount")
             ?.observe(viewLifecycleOwner) { discount ->
                 voucherDiscount = discount ?: 0L
+                BookingDraft.voucherDiscount = voucherDiscount
                 updatePaymentSummary()
             }
 
-        // Dự phòng nhận voucher qua FragmentResult
         parentFragmentManager.setFragmentResultListener("voucher_result", viewLifecycleOwner) { _, bundle ->
-            val code = bundle.getString("selected_voucher_code", "")
-            val discount = bundle.getLong("selected_voucher_discount", 0L)
-            voucherCode = code
-            voucherDiscount = discount
+            voucherCode = bundle.getString("selected_voucher_code", "")
+            voucherDiscount = bundle.getLong("selected_voucher_discount", 0L)
+            BookingDraft.voucherCode = voucherCode
+            BookingDraft.voucherDiscount = voucherDiscount
             updatePaymentSummary()
         }
     }
@@ -94,13 +161,17 @@ class BookingReviewFragment : Fragment() {
     }
 
     private fun updatePaymentSummary() {
-        val total = (baseSubtotal - memberDiscount - voucherDiscount).coerceAtLeast(0L)
+        val total = currentTotal()
         val totalText = formatCurrencyVnd(total)
         val discountText = formatCurrencyVnd(voucherDiscount)
 
         binding.tvOriginalPrice.text = formatCurrencyVnd(baseSubtotal)
         binding.tvFinalTotalPrice.text = totalText
-        binding.btnBookNow.text = "Đặt vé ngay • $totalText"
+        binding.btnBookNow.text = if (isSubmittingBooking) {
+            "Đang xử lý thanh toán..."
+        } else {
+            "Đặt vé ngay • $totalText"
+        }
 
         if (voucherCode.isNotEmpty() && voucherDiscount > 0L) {
             binding.rowVoucherDiscount.visibility = View.VISIBLE
@@ -109,17 +180,16 @@ class BookingReviewFragment : Fragment() {
             binding.tvSelectedVoucherCode.text = voucherCode
             binding.tvSelectedVoucherDesc.text = "Giảm $discountText cho đơn hàng"
             binding.tvSavedNote.text = "Tiết kiệm thêm $discountText cho đơn này"
-            binding.tvPromoCountBadge.text = "2 ưu đãi áp dụng"
+            binding.tvPromoCountBadge.text = if (memberDiscount > 0L) "2 ưu đãi áp dụng" else "1 ưu đãi áp dụng"
         } else {
             binding.rowVoucherDiscount.visibility = View.GONE
             binding.tvSelectedVoucherCode.text = "Chưa chọn mã"
-            binding.tvSelectedVoucherDesc.text = "Nhấn Đổi mã hoặc Xem tất cả ưu đãi"
+            binding.tvSelectedVoucherDesc.text = "Nhấn Đổi mã hoặc Xem tất cả ưu đãi (VD: CINENOW20)"
             binding.tvSavedNote.text = "Chưa áp dụng mã giảm giá thêm"
-            binding.tvPromoCountBadge.text = "1 ưu đãi áp dụng"
+            binding.tvPromoCountBadge.text = if (memberDiscount > 0L) "1 ưu đãi áp dụng" else "Chưa chọn ưu đãi"
         }
     }
 
-    // --- Chọn phương thức thanh toán: mục được chọn đổi màu (nền, viền, chấm tròn, icon) ---
     private fun setupPaymentSelection() {
         applyPaymentStyle()
 
@@ -134,6 +204,7 @@ class BookingReviewFragment : Fragment() {
     private fun selectPayment(method: String) {
         if (paymentMethod == method) return
         paymentMethod = method
+        BookingDraft.paymentMethodLabel = method
         applyPaymentStyle()
         showCineMessage("Đã chọn phương thức thanh toán", subtitle = paymentMethod)
     }
@@ -145,18 +216,18 @@ class BookingReviewFragment : Fragment() {
     }
 
     private fun styleOption(option: View, radio: View, icon: ImageView, selected: Boolean) {
-        option.isSelected = selected   // bg_payment_option: nền tím nhạt + viền tím khi được chọn
+        option.isSelected = selected
         radio.backgroundTintList =
             ColorStateList.valueOf(Color.parseColor(if (selected) "#5850EC" else "#CBD5E1"))
         icon.imageTintList =
             ColorStateList.valueOf(Color.parseColor(if (selected) "#5850EC" else "#475569"))
     }
 
-    // --- Màn hình Xác nhận thanh toán (Bottom Sheet) ---
     private fun currentTotal(): Long =
         (baseSubtotal - memberDiscount - voucherDiscount).coerceAtLeast(0L)
 
     private fun showPaymentConfirm() {
+        if (isSubmittingBooking) return
         if (childFragmentManager.findFragmentByTag(PaymentConfirmBottomSheet.TAG) != null) return
         PaymentConfirmBottomSheet.newInstance(paymentMethod, currentTotal())
             .show(childFragmentManager, PaymentConfirmBottomSheet.TAG)
@@ -172,19 +243,150 @@ class BookingReviewFragment : Fragment() {
         }
     }
 
+    private fun mapPaymentMethodForApi(): String {
+        return if (paymentMethod == PaymentConfirmBottomSheet.METHOD_BANK_CARD) {
+            "THE_NGAN_HANG"
+        } else {
+            "MOMO"
+        }
+    }
+
     private fun completeBooking() {
-        showCineMessage("Đang xử lý đặt vé", subtitle = "$movieTitle • $paymentMethod")
+        if (isSubmittingBooking) return
+        val ctx = context ?: return
+        val tokenManager = TokenManager(ctx)
+
+        val canCallLiveApi = tokenManager.isLoggedIn()
+            && BookingDraft.showtimeId > 0
+            && (BookingDraft.selectedSeatIds.isNotEmpty() || !BookingDraft.holdSessionId.isNullOrBlank())
+
+        if (!canCallLiveApi) {
+            completeBookingLocalMock()
+            return
+        }
+
+        isSubmittingBooking = true
+        binding.btnBookNow.isEnabled = false
+        updatePaymentSummary()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val bookingApi = ApiClient.service<BookingApiService>(ctx)
+
+                val validApiVoucher = voucherCode.takeIf {
+                    it.equals("CINENOW20", ignoreCase = true) || it.equals("STARBUCK30K", ignoreCase = true)
+                }
+
+                val createReq = CreateBookingRequestDto(
+                    maSuatChieu = BookingDraft.showtimeId,
+                    maPhienGiu = BookingDraft.holdSessionId,
+                    maGheNgois = BookingDraft.selectedSeatIds.takeIf { it.isNotEmpty() },
+                    maVoucher = validApiVoucher
+                )
+
+                val createResp = bookingApi.createBooking(createReq)
+                if (!isAdded || _binding == null) return@launch
+
+                if (!createResp.isSuccessful || createResp.body()?.data == null) {
+                    val errMsg = BookingApiErrorParser.extractMessage(
+                        createResp,
+                        "Không thể tạo đơn đặt vé (HTTP ${createResp.code()})."
+                    )
+                    showCineMessage("Tạo đơn thất bại", subtitle = errMsg)
+                    resetSubmitState()
+                    return@launch
+                }
+
+                val created = createResp.body()!!.data!!
+
+                // Gọi thanh toán mô phỏng nếu đơn còn ở trạng thái CHO_THANH_TOAN
+                var finalQr = created.maQR.orEmpty()
+                var pointsEarned = 0
+                if (created.trangThaiVe == "CHO_THANH_TOAN") {
+                    val payResp = bookingApi.processMockPayment(
+                        bookingId = created.maDonDatVe,
+                        request = MockPaymentRequestDto(
+                            phuongThuc = mapPaymentMethodForApi(),
+                            giaLapThanhCong = true
+                        )
+                    )
+                    if (!isAdded || _binding == null) return@launch
+
+                    if (!payResp.isSuccessful || payResp.body()?.data == null) {
+                        val payErr = BookingApiErrorParser.extractMessage(
+                            payResp,
+                            "Thanh toán mô phỏng thất bại (HTTP ${payResp.code()})."
+                        )
+                        showCineMessage("Thanh toán thất bại", subtitle = payErr)
+                        resetSubmitState()
+                        return@launch
+                    }
+
+                    val payData = payResp.body()!!.data!!
+                    finalQr = payData.maQR.orEmpty()
+                    pointsEarned = payData.diemCinePointCongThem
+                }
+
+                BookingDraft.setCompletedBooking(
+                    bookingId = created.maDonDatVe,
+                    bookingCode = created.maVeCode,
+                    qrCodeContent = finalQr.ifBlank { "CINENOW|${created.maVeCode}|${created.maDonDatVe}" },
+                    finalTotalPrice = created.tongThanhToan.toLong(),
+                    paymentMethodLabel = paymentMethod,
+                    fromApi = true,
+                    pointsEarned = pointsEarned
+                )
+
+                resetSubmitState()
+                navigateToSuccess(created.maVeCode)
+            } catch (e: Exception) {
+                if (!isAdded || _binding == null) return@launch
+                resetSubmitState()
+                showCineMessage(
+                    "Không kết nối được máy chủ API",
+                    subtitle = "Vui lòng kiểm tra CineNow.WebAPI hoặc thử lại (${e.localizedMessage ?: "lỗi mạng"})."
+                )
+            }
+        }
+    }
+
+    private fun completeBookingLocalMock() {
+        val randomSuffix = (100000..999999).random()
+        val mockCode = "CN-MOCK-$randomSuffix"
+        BookingDraft.setCompletedBooking(
+            bookingId = 0,
+            bookingCode = mockCode,
+            qrCodeContent = "CINENOW|$mockCode|LOCAL",
+            finalTotalPrice = currentTotal(),
+            paymentMethodLabel = paymentMethod,
+            fromApi = false,
+            pointsEarned = 0
+        )
+        showCineMessage("Đặt vé thành công (chế độ cục bộ)", subtitle = "$movieTitle • $mockCode")
+        navigateToSuccess(mockCode)
+    }
+
+    private fun resetSubmitState() {
+        isSubmittingBooking = false
+        if (_binding != null) {
+            binding.btnBookNow.isEnabled = true
+            updatePaymentSummary()
+        }
+    }
+
+    private fun navigateToSuccess(bookingCode: String) {
         findNavController().navigate(
             R.id.bookingSuccessFragment,
-            bundleOf(MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle)
+            bundleOf(
+                MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
+                "arg_booking_code" to bookingCode
+            )
         )
     }
 
     private fun handleBackToSeats() {
-        // 1. Thử pop qua Navigation Component
         val poppedNav = try { findNavController().popBackStack() } catch (_: Exception) { false }
         if (!poppedNav) {
-            // 2. Thử pop qua FragmentManager
             val poppedFrag = try {
                 if (parentFragmentManager.backStackEntryCount > 0) {
                     parentFragmentManager.popBackStack()
@@ -192,7 +394,6 @@ class BookingReviewFragment : Fragment() {
                 } else false
             } catch (_: Exception) { false }
 
-            // 3. Nếu cả 2 đều không pop được thì navigate trực tiếp về SeatSelectionFragment
             if (!poppedFrag) {
                 try {
                     findNavController().navigate(R.id.seatSelectionFragment)
@@ -215,13 +416,8 @@ class BookingReviewFragment : Fragment() {
 
         binding.btnViewAllVouchers.setOnClickListener { openVoucher() }
         binding.btnChangeVoucher.setOnClickListener { openVoucher() }
-
-        // Bấm "Đặt vé ngay" -> mở màn Xác nhận thanh toán
         binding.btnBookNow.setOnClickListener { showPaymentConfirm() }
-
-        binding.btnChangeSeats.setOnClickListener {
-            handleBackToSeats()
-        }
+        binding.btnChangeSeats.setOnClickListener { handleBackToSeats() }
     }
 
     override fun onDestroyView() {

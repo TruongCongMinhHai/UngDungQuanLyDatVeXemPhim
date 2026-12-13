@@ -30,8 +30,9 @@ class SelectVoucherFragment : Fragment() {
     private var _binding: FragmentSelectVoucherBinding? = null
     private val binding get() = _binding!!
 
-    private var selectedCode: String = "CINEMAX20K"
+    private var selectedCode: String = "CINENOW20"
     private var discountAmount: Long = 20_000L
+    private var orderSubtotal: Long = 465_000L
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,22 +46,27 @@ class SelectVoucherFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        orderSubtotal = arguments?.getLong("arg_subtotal", 465_000L) ?: 465_000L
+        binding.tvOrderSubtotal.text = formatCurrencyVnd(orderSubtotal)
+
         val passedCode = arguments?.getString("current_voucher_code")
         if (!passedCode.isNullOrEmpty()) {
             selectedCode = passedCode
-            discountAmount = discountForCode(passedCode)
+            discountAmount = discountForCode(passedCode, orderSubtotal)
+        } else {
+            selectedCode = ""
+            discountAmount = 0L
         }
-
-        val passedSubtotal = arguments?.getLong("arg_subtotal", 465_000L) ?: 465_000L
-        binding.tvOrderSubtotal.text = formatCurrencyVnd(passedSubtotal)
 
         updateSavingsDisplay()
         updateVoucherButtonsUI()
         setupListeners()
     }
 
-    private fun discountForCode(code: String): Long {
+    private fun discountForCode(code: String, subtotal: Long = orderSubtotal): Long {
         return when (code.uppercase(Locale.ROOT)) {
+            "CINENOW20" -> if (subtotal >= 100_000L) minOf((subtotal * 20L) / 100L, 50_000L) else 0L
+            "STARBUCK30K" -> if (subtotal >= 150_000L) 30_000L else 0L
             "CINEMAX20K" -> 20_000L
             "CINEVIP15" -> 40_000L
             "COMBOMAX30" -> 30_000L
@@ -174,8 +180,13 @@ class SelectVoucherFragment : Fragment() {
             }
 
             val normalizedCode = rawInput.uppercase(Locale.ROOT)
+            val computed = discountForCode(normalizedCode, orderSubtotal)
+            if (computed <= 0L) {
+                showElevatedMessage("Chưa đủ điều kiện áp dụng", subtitle = "Mã $normalizedCode yêu cầu đơn tối thiểu cao hơn")
+                return@setOnClickListener
+            }
             selectedCode = normalizedCode
-            discountAmount = discountForCode(normalizedCode)
+            discountAmount = computed
             updateSavingsDisplay()
             updateVoucherButtonsUI()
             showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
