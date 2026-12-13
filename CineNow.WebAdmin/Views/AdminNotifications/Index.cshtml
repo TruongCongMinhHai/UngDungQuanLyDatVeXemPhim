@@ -1,0 +1,149 @@
+﻿@model List<AdminNotificationItemDto>
+@{
+    ViewData["Title"] = "Quản lý Thông báo hệ thống";
+    var type = ViewBag.Type as string ?? "";
+    var unreadOnly = ViewBag.UnreadOnly is bool b && b;
+    var search = ViewBag.Search as string ?? "";
+    var apiError = ViewBag.ApiError as string;
+    var customers = ViewBag.Customers as List<AdminUserListItemDto> ?? new List<AdminUserListItemDto>();
+
+    var notificationTypes = new[]
+    {
+        "HE_THONG", "KHUYEN_MAI", "VE_PHIM", "PHIM_SAP_CHIEU", "CINE_TOGETHER", "KET_BAN", "TIN_NHAN"
+    };
+}
+
+@if (!string.IsNullOrWhiteSpace(apiError))
+{
+    <div class="alert alert-danger">@apiError</div>
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <h2 class="card-title">Gửi thông báo mới cho người dùng</h2>
+    </div>
+
+    <form asp-action="Send" method="post">
+        @Html.AntiForgeryToken()
+        <div class="detail-grid" style="margin-bottom:12px;">
+            <div>
+                <label class="form-label">Người nhận</label>
+                <select name="MaNguoiDung" class="select w-100">
+                    <option value="">Tất cả khách hàng đang hoạt động</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.MaNguoiDung">@c.HoTen (@c.Email)</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="form-label">Loại thông báo</label>
+                <select name="LoaiThongBao" class="select w-100">
+                    @foreach (var nt in notificationTypes)
+                    {
+                        <option value="@nt">@nt</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="form-label">Dữ liệu liên kết (tuỳ chọn)</label>
+                <input type="text" name="DuLieuLienKet" class="input w-100"
+                       placeholder="Ví dụ: /tickets/1 hoặc /rooms/2" />
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Tiêu đề thông báo</label>
+            <input type="text" name="TieuDe" class="input w-100" required maxlength="150"
+                   placeholder="Ví dụ: Ưu đãi cuối tuần giảm 20% vé IMAX" />
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">Nội dung thông báo</label>
+            <textarea name="NoiDung" class="textarea w-100" rows="2" required maxlength="500"
+                      placeholder="Nhập nội dung chi tiết thông báo..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Gửi thông báo ngay</button>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-header-row">
+        <h2 class="card-title">Lịch sử thông báo hệ thống (@Model.Count)</h2>
+    </div>
+
+    <form method="get" asp-action="Index" class="filter-bar">
+        <input type="text" name="search" value="@search" class="input" style="min-width:240px;"
+               placeholder="Tìm theo tiêu đề, nội dung, người nhận..." />
+
+        <select name="type" class="select">
+            <option value="">Tất cả loại thông báo</option>
+            @foreach (var nt in notificationTypes)
+            {
+                <option value="@nt" selected="@(type == nt)">@nt</option>
+            }
+        </select>
+
+        <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer;">
+            <input type="checkbox" name="unreadOnly" value="true" checked="@unreadOnly" />
+            Chỉ hiện chưa đọc
+        </label>
+
+        <button type="submit" class="btn btn-primary">Lọc</button>
+        <a asp-action="Index" class="btn btn-outline">Đặt lại</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Người nhận</th>
+                    <th>Loại</th>
+                    <th>Tiêu đề &amp; Nội dung</th>
+                    <th>Trạng thái</th>
+                    <th>Thời gian</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" style="text-align:center;color:var(--cine-muted);padding:24px;">
+                            Chưa có thông báo nào phù hợp.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var n in Model)
+                    {
+                        <tr>
+                            <td>#@n.MaThongBao</td>
+                            <td>
+                                <div style="font-weight:600;">@n.TenNguoiNhan</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">@n.EmailNguoiNhan</div>
+                            </td>
+                            <td><span class="pill pill-primary">@n.LoaiThongBao</span></td>
+                            <td>
+                                <div style="font-weight:700;">@n.TieuDe</div>
+                                <div style="font-size:12.5px;color:var(--cine-muted);">@n.NoiDung</div>
+                                @if (!string.IsNullOrWhiteSpace(n.DuLieuLienKet))
+                                {
+                                    <div style="font-size:11.5px;color:var(--cine-primary);">Link: <code>@n.DuLieuLienKet</code></div>
+                                }
+                            </td>
+                            <td>
+                                <span class="pill @(n.DaDoc ? "pill-success" : "pill-warning")">
+                                    @(n.DaDoc ? "Đã đọc" : "Chưa đọc")
+                                </span>
+                            </td>
+                            <td style="white-space:nowrap;">@n.NgayTao.ToString("dd/MM/yyyy HH:mm")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
