@@ -1,0 +1,36 @@
+# Visual Studio / .NET
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+bin/
+obj/
+publish/
+TestResults/
+*.log
+
+# Secrets / Local Config (khong commit mat khau/connection string that)
+appsettings.Development.json
+appsettings.Local.json
+*.secrets.json
+.env
+.env.*
+!.env.example
+
+# Android / Gradle / Keystore
+*.aab
+*.apk
+*.ap_
+*.jks
+*.keystore
+local.properties
+
+# Database backups / temporary files
+*.bak
+*.mdf
+*.ldf
+
+# OS / IDE
+.DS_Store
+Thumbs.db

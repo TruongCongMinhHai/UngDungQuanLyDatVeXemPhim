@@ -73,10 +73,10 @@
 - Android Studio
 
 ### Backend
-- Chưa triển khai / Đang cập nhật.
+- ASP.NET Core Web API (.NET 10) tại `Backend/CineNow.Api/` (khung dự án, EF Core ánh xạ `CineMatchDB`, JWT Auth, Swagger và API danh mục nền tảng; đang tiếp tục triển khai các module nghiệp vụ).
 
 ### Database
-- Chưa triển khai / Đang cập nhật.
+- Microsoft SQL Server (`CineMatchDB`) tại `Database/dtb_CineNow.sql` (script chuẩn 42 bảng, view `V_GheDaDatTheoSuat`, trigger và 4 stored procedures; xem `Database/README.md` trước khi chạy).
 
 ## 🔧 Công cụ phát triển
 - Git / GitHub: Quản lý mã nguồn và làm việc nhóm.
