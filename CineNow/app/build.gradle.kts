@@ -16,6 +16,8 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Emulator Android tro ve localhost may tinh qua 10.0.2.2
+        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:5150/\"")
     }
 
     buildTypes {
@@ -30,9 +32,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // THÊM: bật ViewBinding
+    // THÊM: bật ViewBinding và BuildConfig
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 
@@ -48,6 +51,13 @@ dependencies {
     implementation(libs.androidx.navigation.ui.ktx)
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
+
+    // THÊM: Retrofit, OkHttp, Coroutines cho kết nối CineNow.WebAPI
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp.logging.interceptor)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
