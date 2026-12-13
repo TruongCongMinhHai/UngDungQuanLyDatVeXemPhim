@@ -30,10 +30,15 @@ private fun ageBadgeColor(age: String): Int = when (age) {
 
 // ---------------- CineMatch Hôm Nay ----------------
 class HomeCineMatchAdapter(
-    private val items: List<CineMatchMovie>,
+    private var items: List<CineMatchMovie>,
     private val onItemClick: (CineMatchMovie) -> Unit,
     private val onBookClick: (CineMatchMovie) -> Unit
 ) : RecyclerView.Adapter<HomeCineMatchAdapter.ViewHolder>() {
+
+    fun submitList(newItems: List<CineMatchMovie>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
 
     class ViewHolder(val binding: ItemHomeCinematchBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -82,10 +87,15 @@ class HomeCineMatchAdapter(
 
 // ---------------- Phim Đang Chiếu Hot ----------------
 class HomeHotMovieAdapter(
-    private val items: List<HotMovie>,
+    private var items: List<HotMovie>,
     private val onItemClick: (HotMovie) -> Unit,
     private val onBookClick: (HotMovie) -> Unit
 ) : RecyclerView.Adapter<HomeHotMovieAdapter.ViewHolder>() {
+
+    fun submitList(newItems: List<HotMovie>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
 
     class ViewHolder(val binding: ItemHomeHotMovieBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -117,10 +127,15 @@ class HomeHotMovieAdapter(
 // Trạng thái "Nhắc tôi" lưu theo từng phim trong ReminderStore (không lưu trong ViewHolder),
 // nên cuộn danh sách hoặc tái sử dụng ViewHolder cũng không bị đổi nhầm.
 class HomeUpcomingAdapter(
-    private val items: List<UpcomingMovie>,
+    private var items: List<UpcomingMovie>,
     private val onItemClick: (UpcomingMovie) -> Unit,
     private val onReminderChanged: (movie: UpcomingMovie, isOn: Boolean) -> Unit
 ) : RecyclerView.Adapter<HomeUpcomingAdapter.ViewHolder>() {
+
+    fun submitList(newItems: List<UpcomingMovie>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
 
     class ViewHolder(val binding: ItemHomeUpcomingBinding) : RecyclerView.ViewHolder(binding.root)
 

@@ -74,6 +74,7 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddScoped<PasswordHasherService>();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<HomeService>();
 builder.Services.AddScoped<CineConnectService>();
 
 var app = builder.Build();
