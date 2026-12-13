@@ -1,0 +1,82 @@
+﻿@model AdminUserDetailDto
+@{
+    ViewData["Title"] = $"Hồ sơ: {Model.HoTen}";
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <div>
+            <h2 class="card-title">@Model.HoTen (@Model.MaDinhDanh)</h2>
+            <div style="font-size:13px;color:var(--cine-muted);margin-top:4px;">
+                @Model.Email • Tham gia ngày @Model.NgayTao.ToString("dd/MM/yyyy HH:mm")
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <form asp-action="ToggleStatus" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.MaNguoiDung" />
+                <input type="hidden" name="targetStatus" value="@(!Model.TrangThaiHoatDong)" />
+                <input type="hidden" name="returnUrl" value="@Url.Action("Detail", new { id = Model.MaNguoiDung })" />
+                <button type="submit" class="btn @(Model.TrangThaiHoatDong ? "btn-danger" : "btn-success")">
+                    @(Model.TrangThaiHoatDong ? "Khóa tài khoản" : "Mở khóa tài khoản")
+                </button>
+            </form>
+            <a asp-action="Index" class="btn btn-outline">Quay lại danh sách</a>
+        </div>
+    </div>
+
+    <div class="detail-grid">
+        <div class="detail-item">
+            <div class="kpi-label">SỐ ĐIỆN THOẠI</div>
+            <div style="font-weight:700;margin-top:4px;">@Model.SoDienThoai</div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">TÊN TÀI KHOẢN / MSSV</div>
+            <div style="font-weight:700;margin-top:4px;">
+                @(Model.TenTaiKhoan ?? "-") • @(Model.Mssv ?? "Không có MSSV")
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">VAI TRÒ &amp; TRẠNG THÁI</div>
+            <div style="margin-top:6px;">
+                <span class="pill @(Model.VaiTro == "ADMIN" ? "pill-primary" : "pill-muted")">@Model.VaiTro</span>
+                <span class="pill @(Model.TrangThaiHoatDong ? "pill-success" : "pill-danger")">
+                    @(Model.TrangThaiHoatDong ? "Đang hoạt động" : "Đã khóa")
+                </span>
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">HẠNG THÀNH VIÊN</div>
+            <div style="font-weight:700;margin-top:4px;">
+                @Model.TenHang (Giảm @Model.TyLeGiamGia.ToString("0.##")%)
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">ĐIỂM CINEPOINT &amp; CHI TIÊU</div>
+            <div style="font-weight:700;margin-top:4px;">
+                @Model.DiemCinePoint điểm • @Model.TongChiTieu.ToString("N0") đ
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">HOẠT ĐỘNG HỆ THỐNG</div>
+            <div style="font-weight:700;margin-top:4px;">
+                @Model.TongVeDaDat vé • @Model.TongPhongThamGia phòng • @Model.ThongBaoChuaDoc TB chưa đọc
+            </div>
+        </div>
+    </div>
+
+    <div style="margin-top:18px;">
+        <div class="kpi-label" style="margin-bottom:8px;">SỞ THÍCH THỂ LOẠI PHIM (CINEMATCH)</div>
+        @if (Model.SoThichTheLoais.Count == 0)
+        {
+            <span style="color:var(--cine-muted);font-size:13px;">Chưa chọn thể loại yêu thích.</span>
+        }
+        else
+        {
+            foreach (var genre in Model.SoThichTheLoais)
+            {
+                <span class="pill pill-primary" style="margin-right:6px;">@genre</span>
+            }
+        }
+    </div>
+</div>
