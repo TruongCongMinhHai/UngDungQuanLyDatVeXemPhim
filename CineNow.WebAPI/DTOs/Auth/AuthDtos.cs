@@ -25,7 +25,7 @@ public class RegisterRequest
 
 public class LoginRequest
 {
-    /// <summary>Email, sá»‘ Ä‘iá»‡n thoáº¡i hoáº·c tÃªn tÃ i khoáº£n.</summary>
+    /// <summary>Email, số điện thoại hoặc tên tài khoản.</summary>
     [Required]
     public string TaiKhoan { get; set; } = string.Empty;
 
@@ -48,6 +48,52 @@ public class RefreshTokenRequest
 public class LogoutRequest
 {
     public string? RefreshToken { get; set; }
+}
+
+public class ForgotPasswordRequest
+{
+    [Required]
+    public string TaiKhoan { get; set; } = string.Empty;
+
+    [MaxLength(30)]
+    public string MucDich { get; set; } = "RESET_PASSWORD";
+}
+
+public class OtpSendResponseDto
+{
+    public string MaskedTarget { get; set; } = string.Empty;
+    public int ExpiresInSeconds { get; set; }
+    public string? DevOtpCode { get; set; }
+}
+
+public class VerifyOtpRequest
+{
+    [Required]
+    public string TaiKhoan { get; set; } = string.Empty;
+
+    [Required, RegularExpression(@"^\d{6}$", ErrorMessage = "Mã xác minh phải gồm đúng 6 chữ số.")]
+    public string MaCode { get; set; } = string.Empty;
+
+    [MaxLength(30)]
+    public string MucDich { get; set; } = "RESET_PASSWORD";
+}
+
+public class VerifyOtpResponseDto
+{
+    public bool Verified { get; set; }
+    public string MucDich { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    [Required]
+    public string TaiKhoan { get; set; } = string.Empty;
+
+    [Required, RegularExpression(@"^\d{6}$", ErrorMessage = "Mã xác minh phải gồm đúng 6 chữ số.")]
+    public string MaCode { get; set; } = string.Empty;
+
+    [Required, MinLength(8), MaxLength(100)]
+    public string MatKhauMoi { get; set; } = string.Empty;
 }
 
 public class AuthResponse
@@ -80,4 +126,3 @@ public class SessionDto
     public DateTime ThoiGianHetHan { get; set; }
     public bool DaThuHoi { get; set; }
 }
-

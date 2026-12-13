@@ -31,6 +31,34 @@ data class LogoutRequest(
     val refreshToken: String?
 )
 
+data class ForgotPasswordRequest(
+    val taiKhoan: String,
+    val mucDich: String = "RESET_PASSWORD"
+)
+
+data class OtpSendResponseDto(
+    val maskedTarget: String,
+    val expiresInSeconds: Int,
+    val devOtpCode: String?
+)
+
+data class VerifyOtpRequest(
+    val taiKhoan: String,
+    val maCode: String,
+    val mucDich: String = "RESET_PASSWORD"
+)
+
+data class VerifyOtpResponseDto(
+    val verified: Boolean,
+    val mucDich: String
+)
+
+data class ResetPasswordRequest(
+    val taiKhoan: String,
+    val maCode: String,
+    val matKhauMoi: String
+)
+
 data class UserSummaryDto(
     val maNguoiDung: Int,
     val maDinhDanh: String,
@@ -65,6 +93,15 @@ interface AuthApiService {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequest): Response<ApiResponse<AuthResponseDto>>
+
+    @POST("api/auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequest): Response<ApiResponse<OtpSendResponseDto>>
+
+    @POST("api/auth/verify-otp")
+    suspend fun verifyOtp(@Body request: VerifyOtpRequest): Response<ApiResponse<VerifyOtpResponseDto>>
+
+    @POST("api/auth/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequest): Response<ApiResponse<Any?>>
 
     @POST("api/auth/refresh")
     suspend fun refresh(@Body request: RefreshTokenRequest): Response<ApiResponse<AuthResponseDto>>
