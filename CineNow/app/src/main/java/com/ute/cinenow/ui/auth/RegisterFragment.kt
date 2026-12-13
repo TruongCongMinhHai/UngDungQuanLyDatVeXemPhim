@@ -1,5 +1,6 @@
 package com.ute.cinenow.ui.auth
 
+import android.os.Build
 import android.os.Bundle
 import android.util.Patterns
 import android.view.LayoutInflater
@@ -7,16 +8,24 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.ute.cinenow.databinding.FragmentRegisterBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.AuthApiService
+import com.ute.cinenow.network.RegisterRequest
+import com.ute.cinenow.network.parseApiErrorMessage
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class RegisterFragment : Fragment() {
 
     private var _binding: FragmentRegisterBinding? = null
     private val binding get() = _binding!!
+
+    private val authApi by lazy { ApiClient.service<AuthApiService>(requireContext()) }
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -47,11 +56,55 @@ class RegisterFragment : Fragment() {
 
         binding.btnRegister.setOnClickListener {
             if (validateAll()) {
-                // Dữ liệu giả lập: chưa tạo tài khoản thật, quay về màn Đăng nhập
-                showCineMessage("Tạo tài khoản thành công")
-                findNavController().popBackStack()
+                performRegister()
             }
         }
+    }
+
+    private fun performRegister() {
+        val fullName = binding.etFullName.text.toString().trim()
+        val phone = binding.etPhone.text.toString().trim()
+        val email = binding.etEmail.text.toString().trim()
+        val password = binding.etPassword.text.toString()
+
+        setLoading(true)
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val response = authApi.register(
+                    RegisterRequest(
+                        hoTen = fullName,
+                        soDienThoai = phone,
+                        email = email,
+                        matKhau = password,
+                        tenThietBi = "${Build.MANUFACTURER} ${Build.MODEL}"
+                    )
+                )
+                if (!isAdded || _binding == null) return@launch
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true) {
+                    showCineMessage("Tạo tài khoản thành công", subtitle = "Vui lòng đăng nhập để tiếp tục")
+                    findNavController().popBackStack()
+                } else {
+                    val errMsg = body?.message
+                        ?: parseApiErrorMessage(response, "Không thể đăng ký tài khoản.")
+                    showCineMessage(errMsg)
+                }
+            } catch (_: Exception) {
+                if (isAdded && _binding != null) {
+                    showCineMessage("Không kết nối được tới máy chủ. Vui lòng kiểm tra CineNow.WebAPI.")
+                }
+            } finally {
+                if (isAdded && _binding != null) {
+                    setLoading(false)
+                }
+            }
+        }
+    }
+
+    private fun setLoading(loading: Boolean) {
+        binding.btnRegister.isEnabled = !loading
+        binding.btnRegister.text = if (loading) "Đang tạo tài khoản..." else "Tạo tài khoản"
     }
 
     // ----- Kiểm tra từng ô: trả về nội dung lỗi, hoặc null nếu hợp lệ -----
