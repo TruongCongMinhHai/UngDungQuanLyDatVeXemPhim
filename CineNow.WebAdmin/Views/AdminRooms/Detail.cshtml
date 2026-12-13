@@ -1,0 +1,163 @@
+﻿@model AdminRoomDetailDto
+@{
+    ViewData["Title"] = $"Phòng #{Model.MaPinPhong} - {Model.TenPhong}";
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <div>
+            <h2 class="card-title">@Model.TenPhong (Mã PIN: #@Model.MaPinPhong)</h2>
+            <div style="font-size:13px;color:var(--cine-muted);margin-top:4px;">
+                Trưởng phòng: <strong>@Model.TenTruongPhong</strong> • Tạo lúc @Model.NgayTao.ToString("dd/MM/yyyy HH:mm")
+            </div>
+        </div>
+        <a asp-action="Index" class="btn btn-outline">Quay lại danh sách</a>
+    </div>
+
+    <div class="detail-grid" style="margin-bottom:18px;">
+        <div class="detail-item">
+            <div class="kpi-label">RẠP ĐỀ XUẤT &amp; THỜI GIAN</div>
+            <div style="font-weight:700;margin-top:4px;">@Model.TenRap</div>
+            <div style="font-size:12px;color:var(--cine-muted);">Dự kiến: @Model.ThoiGianDuKien.ToString("dd/MM/yyyy HH:mm")</div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">TRẠNG THÁI PHÒNG</div>
+            <div style="font-weight:700;margin-top:4px;">@Model.TrangThaiPhong</div>
+            <div style="font-size:12px;color:var(--cine-muted);">
+                Sức chứa: @Model.SoThanhVienToiDa người • @(Model.TuDongChiaTien ? "Tự động chia tiền" : "Không chia tự động")
+            </div>
+        </div>
+        <div class="detail-item">
+            <div class="kpi-label">PHIM ĐÃ CHỐT</div>
+            <div style="font-weight:800;color:var(--cine-primary);margin-top:4px;">
+                @(Model.TenPhimChot ?? "Chưa chốt phim")
+            </div>
+        </div>
+    </div>
+
+    <h3 class="card-title" style="margin-bottom:10px;">Kết quả bình chọn phim (@Model.PhimDeCu.Count)</h3>
+    <div class="table-wrap" style="margin-bottom:20px;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Tên phim đề cử</th>
+                    <th>Số phiếu bầu</th>
+                    <th>Kết quả</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in Model.PhimDeCu)
+                {
+                    <tr>
+                        <td><strong>@m.TenPhim</strong></td>
+                        <td>@m.SoPhieu phiếu</td>
+                        <td>
+                            @if (m.LaPhimChot)
+                            {
+                                <span class="pill pill-success">Phim được chốt</span>
+                            }
+                            else
+                            {
+                                <span class="pill pill-muted">Đề cử</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h3 class="card-title" style="margin-bottom:10px;">Thành viên trong phòng (@Model.ThanhVien.Count)</h3>
+    <div class="table-wrap" style="margin-bottom:20px;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Họ tên &amp; Email</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                    <th>Phim đã bầu</th>
+                    <th>Tham gia lúc</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var tv in Model.ThanhVien)
+                {
+                    <tr>
+                        <td>
+                            <div style="font-weight:600;">@tv.HoTen</div>
+                            <div style="font-size:12px;color:var(--cine-muted);">@tv.Email</div>
+                        </td>
+                        <td>
+                            <span class="pill @(tv.VaiTroTrongPhong == "TRUONG_PHONG" ? "pill-primary" : "pill-muted")">
+                                @tv.VaiTroTrongPhong
+                            </span>
+                        </td>
+                        <td>@tv.TrangThaiThanhVien</td>
+                        <td>@(tv.TenPhimDaBau ?? "Chưa bình chọn")</td>
+                        <td>@tv.ThoiGianThamGia.ToString("dd/MM/yyyy HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.ChiaTienNhom.Count > 0)
+    {
+        <h3 class="card-title" style="margin-bottom:10px;">Bảng chia tiền vé nhóm</h3>
+        <div class="table-wrap" style="margin-bottom:20px;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Thành viên</th>
+                        <th>Số tiền phải trả</th>
+                        <th>Ví / Phương thức</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.ChiaTienNhom)
+                    {
+                        <tr>
+                            <td><strong>@s.HoTen</strong></td>
+                            <td>@s.SoTienPhaiTra.ToString("N0") đ</td>
+                            <td>@(s.PhuongThucVi ?? "-")</td>
+                            <td><span class="pill pill-primary">@s.TrangThaiTra</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h3 class="card-title" style="margin-bottom:10px;">Tin nhắn thảo luận trong phòng (@Model.TinNhan.Count)</h3>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Người gửi</th>
+                    <th>Nội dung</th>
+                    <th>Thời gian</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.TinNhan.Count == 0)
+                {
+                    <tr>
+                        <td colspan="3" style="color:var(--cine-muted);">Chưa có tin nhắn nào trong phòng này.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var msg in Model.TinNhan)
+                    {
+                        <tr>
+                            <td><strong>@msg.HoTenNguoiGui</strong></td>
+                            <td>@msg.NoiDung</td>
+                            <td style="white-space:nowrap;">@msg.ThoiGianGui.ToString("dd/MM/yyyy HH:mm")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
