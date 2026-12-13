@@ -16,8 +16,22 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
+        if (!_apiClient.IsAuthenticated())
+            return RedirectToAction("Login", "Account");
+
         var health = await _apiClient.CheckApiHealthAsync(cancellationToken);
-        return View(health);
+        var (stats, error, unauthorized) = await _apiClient.GetApiAsync<AdminDashboardDto>(
+            "api/admin/dashboard", cancellationToken);
+
+        if (unauthorized)
+            return RedirectToAction("Login", "Account");
+
+        return View(new AdminDashboardViewModel
+        {
+            Health = health,
+            Stats = stats,
+            ErrorMessage = error
+        });
     }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
