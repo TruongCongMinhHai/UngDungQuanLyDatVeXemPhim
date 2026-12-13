@@ -19,7 +19,9 @@ import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentFriendsBinding
@@ -53,6 +55,12 @@ class FriendsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         renderAllFriends()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
+                renderAllFriends()
+            }
+        }
     }
 
     private fun setupHeader() {

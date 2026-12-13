@@ -9,7 +9,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.graphics.toColorInt
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.databinding.FragmentInviteMovieBinding
 import com.ute.cinenow.utils.showCineMessage
@@ -220,6 +222,21 @@ class InviteMovieFragment : Fragment() {
                     movieShowtime = showtimeDetail
                 )
             )
+            val apiMovieId = when {
+                movieTitle.contains("Hành Tinh Cát", ignoreCase = true) -> 1
+                movieTitle.contains("Godzilla", ignoreCase = true) -> 2
+                else -> 3
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                context?.let { ctx ->
+                    CineConnectStateManager.sendMovieInviteSync(
+                        ctx,
+                        targetFriend,
+                        apiMovieId,
+                        "Mình gửi lời mời đi xem phim $movieTitle ($showtimeDetail) nhé!"
+                    )
+                }
+            }
 
             showCineMessage(
                 message = "Đã gửi lời mời xem $movieTitle tới $targetFriend",

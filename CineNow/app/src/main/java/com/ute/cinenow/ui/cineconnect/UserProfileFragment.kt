@@ -9,7 +9,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentUserProfileBinding
 import com.ute.cinenow.utils.showCineMessage
@@ -132,21 +134,33 @@ class UserProfileFragment : Fragment() {
                     )
                 }
                 !isSent -> {
-                    CineConnectStateManager.sendFriendRequest(currentUserName)
-                    updateFriendButtonUI()
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        context?.let { ctx ->
+                            CineConnectStateManager.sendFriendRequestSync(ctx, currentUserName)
+                        }
+                        if (isAdded && _binding != null) updateFriendButtonUI()
+                    }
                     showCineMessage(
                         message = "Đã gửi lời mời kết bạn tới $currentUserName",
                         actionLabel = "HOÀN TÁC",
                         onAction = {
-                            CineConnectStateManager.cancelFriendRequest(currentUserName)
-                            updateFriendButtonUI()
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                context?.let { ctx ->
+                                    CineConnectStateManager.cancelFriendRequestSync(ctx, currentUserName)
+                                }
+                                if (isAdded && _binding != null) updateFriendButtonUI()
+                            }
                             showCineMessage("Đã hủy lời mời kết bạn tới $currentUserName")
                         }
                     )
                 }
                 else -> {
-                    CineConnectStateManager.cancelFriendRequest(currentUserName)
-                    updateFriendButtonUI()
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        context?.let { ctx ->
+                            CineConnectStateManager.cancelFriendRequestSync(ctx, currentUserName)
+                        }
+                        if (isAdded && _binding != null) updateFriendButtonUI()
+                    }
                     showCineMessage("Đã hủy lời mời kết bạn tới $currentUserName")
                 }
             }

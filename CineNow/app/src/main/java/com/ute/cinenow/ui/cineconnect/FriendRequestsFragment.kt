@@ -16,7 +16,9 @@ import androidx.cardview.widget.CardView
 import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentFriendRequestsBinding
@@ -48,6 +50,13 @@ class FriendRequestsFragment : Fragment() {
         super.onResume()
         updateBadgesAndVisibility()
         renderDynamicSentRequests()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
+                updateBadgesAndVisibility()
+                renderDynamicSentRequests()
+            }
+        }
     }
 
     private fun setupHeader() {
@@ -177,16 +186,28 @@ class FriendRequestsFragment : Fragment() {
                         .setTitle("Hủy lời mời")
                         .setMessage("Bạn có chắc chắn muốn hủy lời mời kết bạn gửi tới ${user.name}?")
                         .setPositiveButton("Hủy lời mời") { _, _ ->
-                            CineConnectStateManager.cancelFriendRequest(user.name)
-                            updateBadgesAndVisibility()
-                            renderDynamicSentRequests()
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                context?.let { ctx ->
+                                    CineConnectStateManager.cancelFriendRequestSync(ctx, user.name)
+                                }
+                                if (isAdded && _binding != null) {
+                                    updateBadgesAndVisibility()
+                                    renderDynamicSentRequests()
+                                }
+                            }
                             showCineMessage(
                                 message = "Đã hủy lời mời kết bạn gửi tới ${user.name}",
                                 actionLabel = "HOÀN TÁC",
                                 onAction = {
-                                    CineConnectStateManager.sendFriendRequest(user.name)
-                                    updateBadgesAndVisibility()
-                                    renderDynamicSentRequests()
+                                    viewLifecycleOwner.lifecycleScope.launch {
+                                        context?.let { ctx ->
+                                            CineConnectStateManager.sendFriendRequestSync(ctx, user.name)
+                                        }
+                                        if (isAdded && _binding != null) {
+                                            updateBadgesAndVisibility()
+                                            renderDynamicSentRequests()
+                                        }
+                                    }
                                 }
                             )
                         }

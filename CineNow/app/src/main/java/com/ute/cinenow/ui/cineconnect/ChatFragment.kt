@@ -10,7 +10,9 @@ import android.widget.TextView
 import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentChatBinding
 import com.ute.cinenow.utils.showCineMessage
@@ -49,6 +51,22 @@ class ChatFragment : Fragment() {
         setupInviteCardActions()
         setupMessageSending()
         renderChatHistory()
+        syncLiveConversation()
+    }
+
+    private fun syncLiveConversation() {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (CineConnectStateManager.syncConversationFromApi(ctx, friendName) && isAdded && _binding != null) {
+                val syncedMessages = CineConnectStateManager.getMessages(friendName)
+                syncedMessages.forEach { msg ->
+                    if (msg.isMe && !msg.isMovieInvite) {
+                        appendSentMessage(msg.message, msg.time)
+                    }
+                }
+                renderChatHistory()
+            }
+        }
     }
 
     private fun loadFriendProfile() {
@@ -193,6 +211,11 @@ class ChatFragment : Fragment() {
                 isMe = true
             )
             CineConnectStateManager.addMessage(friendName, msg)
+            viewLifecycleOwner.lifecycleScope.launch {
+                context?.let { ctx ->
+                    CineConnectStateManager.sendTextMessageSync(ctx, friendName, content)
+                }
+            }
 
             appendSentMessage(content, currentTime)
             binding.etMessageInput.setText("")
