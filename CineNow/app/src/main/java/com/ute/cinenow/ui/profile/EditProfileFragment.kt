@@ -7,16 +7,34 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.chip.Chip
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentEditProfileBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.ProfileApiService
+import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.network.UpdateProfileRequest
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class EditProfileFragment : Fragment() {
 
     private var _binding: FragmentEditProfileBinding? = null
     private val binding get() = _binding!!
+
+    private data class GenreChipState(
+        val genreId: Int,
+        val baseTitle: String,
+        var selected: Boolean
+    )
+
+    private var currentAvatarUrl: String? = null
+    private var currentNgaySinh: String? = null
+    private var currentTieuSu: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -28,71 +46,137 @@ class EditProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        setupGenreChips()
+        setupDefaultGenreChips()
         setupLiveInputPreview()
         setupClickListeners()
+        loadProfileAndGenresFromApi()
     }
 
-    /**
-     * Tương tác chọn thể loại phim
-     */
-    private fun setupGenreChips() {
-        val genreChips = listOf(
-            binding.chipSciFi,
-            binding.chipAction,
-            binding.chipAdventure,
-            binding.chipAnimation,
-            binding.chipHorror,
-            binding.chipDrama
+    private fun genreChips(): List<Chip> = listOf(
+        binding.chipSciFi,
+        binding.chipAction,
+        binding.chipAdventure,
+        binding.chipAnimation,
+        binding.chipHorror,
+        binding.chipDrama
+    )
+
+    private fun setupDefaultGenreChips() {
+        val defaultItems = listOf(
+            binding.chipSciFi to GenreChipState(1, "Khoa học viễn tưởng", true),
+            binding.chipAction to GenreChipState(2, "Hành động kịch tính", true),
+            binding.chipAdventure to GenreChipState(3, "Hài hước vui nhộn", true),
+            binding.chipHorror to GenreChipState(4, "Kinh dị rùng rợn", false),
+            binding.chipDrama to GenreChipState(5, "Tâm lý gia đình", false),
+            binding.chipAnimation to GenreChipState(6, "Hoạt hình phiêu lưu", false)
         )
 
-        val defaultSelectedIds = setOf(
-            binding.chipSciFi.id,
-            binding.chipAction.id,
-            binding.chipAdventure.id
-        )
-
-        genreChips.forEach { chip ->
-            val initialSelected = chip.id in defaultSelectedIds
-            applyChipVisual(chip, initialSelected)
-
+        defaultItems.forEach { (chip, state) ->
+            applyChipVisual(chip, state)
             chip.setOnClickListener {
                 it.animatePress {
-                    val currentlySelected = chip.tag as? Boolean ?: false
-                    val currentCount = genreChips.count { (it.tag as? Boolean) == true }
-
-                    if (!currentlySelected && currentCount >= 5) {
-                        showCineMessage("Bạn chỉ được chọn tối đa 5 thể loại phim")
-                    } else {
-                        val nextState = !currentlySelected
-                        applyChipVisual(chip, nextState)
-                        updateGenreCount(genreChips)
-                    }
+                    toggleChip(chip)
                 }
             }
         }
 
-        updateGenreCount(genreChips)
+        updateGenreCount()
     }
 
-    private fun applyChipVisual(chip: Chip, isSelected: Boolean) {
-        chip.tag = isSelected
-        if (isSelected) {
+    private fun toggleChip(chip: Chip) {
+        val state = chip.tag as? GenreChipState ?: return
+        val currentCount = genreChips().count { (it.tag as? GenreChipState)?.selected == true }
+
+        if (!state.selected && currentCount >= 5) {
+            showCineMessage("Bạn chỉ được chọn tối đa 5 thể loại phim")
+            return
+        }
+
+        state.selected = !state.selected
+        applyChipVisual(chip, state)
+        updateGenreCount()
+    }
+
+    private fun applyChipVisual(chip: Chip, state: GenreChipState) {
+        chip.tag = state
+        if (state.selected) {
             chip.setChipBackgroundColorResource(R.color.cinenow_primary)
             chip.setTextColor(ContextCompat.getColor(requireContext(), R.color.cinenow_white))
-            val cleanText = chip.text.toString().removePrefix("+ ").trim()
-            chip.text = cleanText
+            chip.text = state.baseTitle
         } else {
             chip.setChipBackgroundColorResource(R.color.cinenow_surface_container_low)
             chip.setTextColor(ContextCompat.getColor(requireContext(), R.color.cinenow_text_primary))
-            val cleanText = chip.text.toString().removePrefix("+ ").trim()
-            chip.text = "+ $cleanText"
+            chip.text = "+ ${state.baseTitle}"
         }
     }
 
-    private fun updateGenreCount(chips: List<Chip>) {
-        val count = chips.count { (it.tag as? Boolean) == true }
+    private fun updateGenreCount() {
+        val count = genreChips().count { (it.tag as? GenreChipState)?.selected == true }
         binding.tvGenreCount.text = "$count/5 đã chọn"
+    }
+
+    private fun loadProfileAndGenresFromApi() {
+        val tokenManager = TokenManager(requireContext())
+        if (!tokenManager.isLoggedIn()) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val catalogService = ApiClient.service<CatalogApiService>(requireContext())
+                val genresRes = catalogService.getGenres()
+                val genres = genresRes.body()?.data.orEmpty()
+
+                val profileService = ApiClient.service<ProfileApiService>(requireContext())
+                val profileRes = profileService.getMyProfile()
+                val profile = profileRes.body()?.data
+
+                if (_binding == null) return@launch
+
+                if (profileRes.isSuccessful && profile != null) {
+                    currentAvatarUrl = profile.anhDaiDien
+                    currentNgaySinh = profile.ngaySinh
+                    currentTieuSu = profile.tieuSu
+
+                    binding.etFullName.setText(profile.hoTen)
+                    binding.etPhone.setText(profile.soDienThoai)
+                    binding.etEmail.setText(profile.email)
+                    binding.etMSSV.setText(
+                        if (!profile.mssv.isNullOrBlank()) "${profile.mssv} - Sinh viên UIT"
+                        else "Chưa liên kết MSSV"
+                    )
+
+                    val selectedIds = profile.soThichTheLoais.map { it.maTheLoai }.toSet()
+                    val chips = genreChips()
+
+                    if (genres.isNotEmpty()) {
+                        chips.forEachIndexed { index, chip ->
+                            val genre = genres.getOrNull(index)
+                            if (genre != null) {
+                                chip.visibility = View.VISIBLE
+                                applyChipVisual(
+                                    chip,
+                                    GenreChipState(
+                                        genreId = genre.maTheLoai,
+                                        baseTitle = genre.tenTheLoai,
+                                        selected = genre.maTheLoai in selectedIds
+                                    )
+                                )
+                            } else {
+                                chip.visibility = View.GONE
+                            }
+                        }
+                    } else {
+                        chips.forEach { chip ->
+                            val state = chip.tag as? GenreChipState ?: return@forEach
+                            state.selected = state.genreId in selectedIds
+                            applyChipVisual(chip, state)
+                        }
+                    }
+                    updateGenreCount()
+                }
+            } catch (_: Exception) {
+                // Giữ nguyên dữ liệu hiện có nếu chưa kết nối được API
+            }
+        }
     }
 
     private fun setupLiveInputPreview() {
@@ -102,13 +186,7 @@ class EditProfileFragment : Fragment() {
         }
     }
 
-    /**
-     * Sự kiện click cho các nút chức năng
-     */
     private fun setupClickListeners() {
-        // Nút quay lại đã được CineHeader tự động xử lý (findNavController().navigateUp())
-
-        // Đổi ảnh đại diện
         val avatarClickAction: (View) -> Unit = { view ->
             view.animatePress {
                 showCineMessage("Mở thư viện chọn ảnh đại diện mới")
@@ -117,36 +195,94 @@ class EditProfileFragment : Fragment() {
         binding.btnChangeAvatar.setOnClickListener(avatarClickAction)
         binding.imgLargeAvatar.setOnClickListener(avatarClickAction)
 
-        // Nút Lưu thay đổi
         binding.btnSaveProfile.setOnClickListener {
             it.animatePress {
-                val fullName = binding.etFullName.text?.toString()?.trim().orEmpty()
-                val phone = binding.etPhone.text?.toString()?.trim().orEmpty()
-
-                if (fullName.isEmpty()) {
-                    binding.tilFullName.error = "Họ và tên không được để trống"
-                    return@animatePress
-                } else {
-                    binding.tilFullName.error = null
-                }
-
-                if (phone.isEmpty()) {
-                    binding.tilPhone.error = "Số điện thoại không được để trống"
-                    return@animatePress
-                } else {
-                    binding.tilPhone.error = null
-                }
-
-                showCineMessage("Đã lưu thông tin hồ sơ thành công")
-                findNavController().popBackStack()
+                submitProfileUpdate()
             }
         }
 
-        // Nút Hủy
         binding.btnCancelEdit.setOnClickListener {
             it.animatePress {
                 findNavController().popBackStack()
             }
+        }
+    }
+
+    private fun submitProfileUpdate() {
+        val fullName = binding.etFullName.text?.toString()?.trim().orEmpty()
+        val phone = binding.etPhone.text?.toString()?.trim().orEmpty()
+
+        if (fullName.isEmpty()) {
+            binding.tilFullName.error = "Họ và tên không được để trống"
+            return
+        } else {
+            binding.tilFullName.error = null
+        }
+
+        if (phone.isEmpty()) {
+            binding.tilPhone.error = "Số điện thoại không được để trống"
+            return
+        } else {
+            binding.tilPhone.error = null
+        }
+
+        val tokenManager = TokenManager(requireContext())
+        if (!tokenManager.isLoggedIn()) {
+            showCineMessage("Đã lưu thông tin hồ sơ thành công")
+            findNavController().popBackStack()
+            return
+        }
+
+        val selectedGenreIds = genreChips()
+            .filter { it.visibility == View.VISIBLE }
+            .mapNotNull { it.tag as? GenreChipState }
+            .filter { it.selected }
+            .map { it.genreId }
+
+        binding.btnSaveProfile.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<ProfileApiService>(requireContext())
+                val response = service.updateMyProfile(
+                    UpdateProfileRequest(
+                        hoTen = fullName,
+                        soDienThoai = phone,
+                        anhDaiDien = currentAvatarUrl,
+                        ngaySinh = currentNgaySinh,
+                        tieuSu = currentTieuSu,
+                        theLoaiIds = selectedGenreIds
+                    )
+                )
+
+                if (_binding == null) return@launch
+                binding.btnSaveProfile.isEnabled = true
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true) {
+                    showCineMessage(body.message.ifBlank { "Cập nhật hồ sơ thành công" })
+                    findNavController().popBackStack()
+                } else {
+                    val errorMsg = extractErrorMessage(response.errorBody()?.string())
+                        ?: body?.message
+                        ?: "Không thể cập nhật hồ sơ (${response.code()})"
+                    showCineMessage(errorMsg)
+                }
+            } catch (ex: Exception) {
+                if (_binding != null) {
+                    binding.btnSaveProfile.isEnabled = true
+                    showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
+                }
+            }
+        }
+    }
+
+    private fun extractErrorMessage(rawJson: String?): String? {
+        if (rawJson.isNullOrBlank()) return null
+        return try {
+            JSONObject(rawJson).optString("message").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
         }
     }
 

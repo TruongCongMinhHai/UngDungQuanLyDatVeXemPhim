@@ -5,15 +5,24 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentVoteResultBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CineTogetherApiService
+import com.ute.cinenow.network.RoomResultDto
+import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.ui.tickets.TicketDataRepository
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class VoteResultFragment : Fragment() {
 
     private var _binding: FragmentVoteResultBinding? = null
     private val binding get() = _binding!!
+
+    private var roomId: Int = -1
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -27,19 +36,19 @@ class VoteResultFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        bindWinningMovieData()
+        roomId = arguments?.getInt("room_id", -1) ?: -1
+        bindFallbackResultData()
+        loadResultFromApi()
         setupHeader()
         setupListeners()
     }
 
-    private fun bindWinningMovieData() {
+    private fun bindFallbackResultData() {
         val winningMovieKey = arguments?.getString("winning_movie") ?: "dune"
         val groupName = arguments?.getString("group_name") ?: "UIT Movie Weekend"
 
-        // Cập nhật tên nhóm trên banner
         binding.tvResultGroupBanner.text = "Nhóm $groupName đã chọn được bộ phim ưng ý nhất"
 
-        // Cập nhật thông tin chi tiết phim
         when (winningMovieKey) {
             "mai" -> {
                 binding.imgResultPoster.setImageResource(R.drawable.poster_mai)
@@ -77,6 +86,50 @@ class VoteResultFragment : Fragment() {
         }
     }
 
+    private fun loadResultFromApi() {
+        if (roomId <= 0 || !TokenManager(requireContext()).isLoggedIn()) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(requireContext())
+                val response = service.getRoomResult(roomId)
+                val result = response.body()?.data
+                if (_binding == null) return@launch
+
+                if (response.isSuccessful && response.body()?.success == true && result != null) {
+                    bindApiResult(result)
+                }
+            } catch (_: Exception) {
+                // Giữ dữ liệu fallback nếu mất kết nối
+            }
+        }
+    }
+
+    private fun bindApiResult(result: RoomResultDto) {
+        val movieName = result.tenPhimChot ?: "Đang cập nhật"
+        binding.tvResultGroupBanner.text = "Nhóm ${result.tenPhong} đã chọn được bộ phim ưng ý nhất"
+        binding.imgResultPoster.setImageResource(
+            TicketDataRepository.resolvePosterRes(result.duongDanPoster, movieName)
+        )
+        binding.tvResultMovieTitle.text = movieName
+        binding.tvResultMovieSubtitle.text = "${result.phanLoaiTuoi ?: "P"} • ${result.thoiLuongPhut ?: 120} phút"
+        binding.tvResultRatingFormat.text = "${result.diemDanhGiaTB ?: 8.5} ★  |  ${result.tenRap}"
+        binding.tvResultVoteStats.text = "${result.soPhieuPhimThang}/${result.tongSoPhieu} phiếu (${result.tyLeDongThuan}%)"
+        binding.tvResultCinema.text = result.tenRap
+        binding.tvResultShowtime.text = "${TicketDataRepository.formatDate(result.thoiGianDuKien)} • ${result.soThanhVienHienTai} thành viên"
+
+        if (result.danhSachChiaTien.isNotEmpty()) {
+            val total = result.danhSachChiaTien.sumOf { it.soTienPhaiTra }
+            val perPerson = total / result.danhSachChiaTien.size
+            val wallet = result.danhSachChiaTien.firstOrNull()?.phuongThucVi ?: "Ví điện tử"
+            binding.tvResultTotalPrice.text = TicketDataRepository.formatVnd(total)
+            binding.tvResultPerPerson.text = "${TicketDataRepository.formatVnd(perPerson)} / người ($wallet)"
+        } else {
+            binding.tvResultTotalPrice.text = if (result.tuDongChiaTien) "Chia đều tự động" else "Thanh toán linh hoạt"
+            binding.tvResultPerPerson.text = "${result.soThanhVienHienTai} thành viên • Chọn ghế để tính tổng"
+        }
+    }
+
     private fun setupHeader() {
         binding.header.onBackClick = {
             findNavController().navigateUp()
@@ -86,7 +139,6 @@ class VoteResultFragment : Fragment() {
     private fun setupListeners() {
         binding.btnProceedBooking.setOnClickListener {
             showCineMessage("Chuyển sang tìm ghế phù hợp cho nhóm...")
-            // Điều hướng sang giao diện Thiết lập SmartSeat (Tìm ghế phù hợp)
             findNavController().navigate(R.id.smartSeatSetupFragment)
         }
 
