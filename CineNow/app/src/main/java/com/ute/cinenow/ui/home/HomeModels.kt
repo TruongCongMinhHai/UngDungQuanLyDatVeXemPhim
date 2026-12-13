@@ -39,6 +39,10 @@ fun resolveHomePosterRes(title: String, posterPath: String? = null): Int {
     return when {
         key.contains("hanh_tinh_cat") || key.contains("hành tinh cát") || key.contains("dune") ->
             R.drawable.poster_hanh_tinh_cat_2
+        key.contains("lat_mat_8") || key.contains("lật mặt 8") ->
+            R.drawable.poster_lat_mat_8
+        key.contains("avatar") || key.contains("lửa và tro tàn") ->
+            R.drawable.poster_avatar_lua_va_tro_tan
         key.contains("deadpool") ->
             R.drawable.poster_deadpool_wolverine
         key.contains("manh_ghep") || key.contains("mảnh ghép") || key.contains("inside out") ->
