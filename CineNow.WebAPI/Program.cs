@@ -74,6 +74,8 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddScoped<PasswordHasherService>();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<BookingService>();
+builder.Services.AddHostedService<BookingExpirationHostedService>();
 
 var app = builder.Build();
 
