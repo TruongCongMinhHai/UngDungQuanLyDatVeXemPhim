@@ -147,6 +147,21 @@ public class WebApiClient
         return await SendApiAsync<T>(HttpMethod.Patch, relativeUrl, payload, cancellationToken);
     }
 
+    public async Task<(T? Data, string? Error, bool Unauthorized)> PutApiAsync<T>(
+        string relativeUrl,
+        object payload,
+        CancellationToken cancellationToken)
+    {
+        return await SendApiAsync<T>(HttpMethod.Put, relativeUrl, payload, cancellationToken);
+    }
+
+    public async Task<(T? Data, string? Error, bool Unauthorized)> DeleteApiAsync<T>(
+        string relativeUrl,
+        CancellationToken cancellationToken)
+    {
+        return await SendApiAsync<T>(HttpMethod.Delete, relativeUrl, null, cancellationToken);
+    }
+
     private async Task<(T? Data, string? Error, bool Unauthorized)> SendApiAsync<T>(
         HttpMethod method,
         string relativeUrl,
