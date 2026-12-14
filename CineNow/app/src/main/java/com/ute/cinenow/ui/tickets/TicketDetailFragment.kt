@@ -91,7 +91,8 @@ class TicketDetailFragment : Fragment() {
     }
 
     private fun loadTicketDetailFromApi() {
-        val orderId = arguments?.getInt("order_id", -1) ?: -1
+        val orderId = (arguments?.getInt("order_id", -1) ?: -1).takeIf { it > 0 }
+            ?: (arguments?.getInt("booking_id", -1) ?: -1)
         if (orderId <= 0 || !TokenManager(requireContext()).isLoggedIn()) return
 
         viewLifecycleOwner.lifecycleScope.launch {

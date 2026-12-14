@@ -97,7 +97,8 @@ class BookingSuccessFragment : Fragment() {
                         MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
                         "ticket_key" to resolveTicketKeyForChinh(),
                         "booking_code" to bookingCode,
-                        "booking_id" to BookingDraft.bookingId
+                        "booking_id" to BookingDraft.bookingId,
+                        "order_id" to BookingDraft.bookingId
                     )
                 )
             } catch (_: Exception) {

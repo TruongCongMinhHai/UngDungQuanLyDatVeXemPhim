@@ -23,6 +23,8 @@ class VoteResultFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var roomId: Int = -1
+    private var winningMovieTitle: String = "Dune: Hành Tinh Cát - Phần Hai"
+    private var groupMemberCount: Int = 2
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -51,6 +53,7 @@ class VoteResultFragment : Fragment() {
 
         when (winningMovieKey) {
             "mai" -> {
+                winningMovieTitle = "Mai"
                 binding.imgResultPoster.setImageResource(R.drawable.poster_mai)
                 binding.tvResultMovieTitle.text = "Mai"
                 binding.tvResultMovieSubtitle.text = "Tâm lý, Tình cảm • 131 phút"
@@ -62,6 +65,7 @@ class VoteResultFragment : Fragment() {
                 binding.tvResultPerPerson.text = "95.000 đ / người (MoMo)"
             }
             "ngoai" -> {
+                winningMovieTitle = "Gia Tài Của Ngoại"
                 binding.imgResultPoster.setImageResource(R.drawable.poster_gia_tai_cua_ngoai)
                 binding.tvResultMovieTitle.text = "Gia Tài Của Ngoại"
                 binding.tvResultMovieSubtitle.text = "Gia đình, Chính kịch • 125 phút"
@@ -107,6 +111,8 @@ class VoteResultFragment : Fragment() {
 
     private fun bindApiResult(result: RoomResultDto) {
         val movieName = result.tenPhimChot ?: "Đang cập nhật"
+        winningMovieTitle = movieName
+        groupMemberCount = result.soThanhVienHienTai.coerceIn(1, 6)
         binding.tvResultGroupBanner.text = "Nhóm ${result.tenPhong} đã chọn được bộ phim ưng ý nhất"
         binding.imgResultPoster.setImageResource(
             TicketDataRepository.resolvePosterRes(result.duongDanPoster, movieName)
@@ -139,7 +145,11 @@ class VoteResultFragment : Fragment() {
     private fun setupListeners() {
         binding.btnProceedBooking.setOnClickListener {
             showCineMessage("Chuyển sang tìm ghế phù hợp cho nhóm...")
-            findNavController().navigate(R.id.smartSeatSetupFragment)
+            val args = Bundle().apply {
+                putString(com.ute.cinenow.ui.movie.MovieDetailFragment.ARG_MOVIE_TITLE, winningMovieTitle)
+                putInt(com.ute.cinenow.ui.seat.SeatSelectionFragment.ARG_PEOPLE_COUNT, groupMemberCount)
+            }
+            findNavController().navigate(R.id.smartSeatSetupFragment, args)
         }
 
         binding.btnBackToCineTogether.setOnClickListener {
