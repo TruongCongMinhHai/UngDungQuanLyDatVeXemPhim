@@ -12,7 +12,15 @@ enum class ShowFormat(val chipLabel: String, val title: String) {
 data class ShowArea(val id: String, val label: String)
 
 /** Một suất chiếu. seatsLeft = 0 nghĩa là hết vé; note (nếu có) hiện thay cho số ghế, ví dụ "Suất khuya". */
-data class Showtime(val time: String, val seatsLeft: Int, val note: String? = null)
+data class Showtime(
+    val time: String,
+    val seatsLeft: Int,
+    val note: String? = null,
+    val apiShowtimeId: Int = 0,
+    val roomName: String = "Phòng 01",
+    val basePrice: Long = 95_000L,
+    val showDateIso: String? = null
+)
 
 /** Các suất chiếu của một định dạng tại một rạp. */
 data class ShowGroup(val format: ShowFormat, val language: String, val times: List<Showtime>)

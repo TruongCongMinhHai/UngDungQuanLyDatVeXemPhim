@@ -14,15 +14,22 @@ import android.widget.TextView
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentShowtimeBinding
 import com.ute.cinenow.databinding.ItemShowtimeCinemaBinding
 import com.ute.cinenow.databinding.ItemShowtimeGroupBinding
 import com.ute.cinenow.databinding.ItemShowtimeSlotBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.ShowtimeDto
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 class ShowtimeFragment : Fragment() {
 
@@ -49,10 +56,19 @@ class ShowtimeFragment : Fragment() {
 
     // --- Suất chiếu đang chọn (selectedKey = null nghĩa là chưa chọn) ---
     private var selectedKey: String? = null
+    private var selectedCinemaFull: String = ""
     private var selectedCinemaShort: String = ""
+    private var selectedRoomName: String = "Phòng 01"
     private var selectedTime: String = ""
     private var selectedFormat: String = ""
+    private var selectedLanguage: String = "Phụ đề tiếng Việt"
+    private var selectedApiShowtimeId: Int = 0
+    private var selectedApiDateLabel: String? = null
     private var isInitialized = false
+
+    // Dữ liệu suất chiếu từ API thật (rỗng => fallback ShowtimeSamples cục bộ)
+    private var apiCinemas: List<ShowCinema> = emptyList()
+    private var usingLiveApi: Boolean = false
 
     // Một ô suất chiếu đang hiển thị trên màn hình
     private class SlotView(
@@ -89,6 +105,126 @@ class ShowtimeFragment : Fragment() {
         applyDefaultSelectionOnce()
         renderCinemas()
         setupContinueButton()
+        loadLiveShowtimesFromApi()
+    }
+
+    private fun loadLiveShowtimesFromApi() {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val catalogApi = ApiClient.service<CatalogApiService>(ctx)
+                val response = catalogApi.getShowtimes()
+                if (!isAdded || _binding == null) return@launch
+
+                val items = response.body()?.data.orEmpty()
+                if (!response.isSuccessful || items.isEmpty()) return@launch
+
+                val matched = filterShowtimesForMovie(items, selectedMovieTitle)
+                val targetList = if (matched.isNotEmpty()) matched else items
+                val mappedCinemas = mapApiShowtimesToCinemas(targetList)
+                if (mappedCinemas.isEmpty()) return@launch
+
+                apiCinemas = mappedCinemas
+                usingLiveApi = true
+
+                // Tự động chọn suất API đầu tiên đang mở bán để sẵn sàng giữ ghế/đặt vé thật
+                val firstCinema = mappedCinemas.first()
+                val firstGroup = firstCinema.groups.firstOrNull()
+                val firstSlot = firstGroup?.times?.firstOrNull { it.seatsLeft > 0 }
+                if (firstGroup != null && firstSlot != null) {
+                    selectedKey = slotKey(firstCinema.id, firstGroup.format, firstSlot.time)
+                    selectedCinemaFull = firstCinema.name
+                    selectedCinemaShort = firstCinema.shortName
+                    selectedRoomName = firstSlot.roomName
+                    selectedTime = firstSlot.time
+                    selectedFormat = firstGroup.format.title
+                    selectedLanguage = firstGroup.language
+                    selectedApiShowtimeId = firstSlot.apiShowtimeId
+                    selectedApiDateLabel = firstSlot.showDateIso?.let { formatIsoDateLabel(it) }
+                }
+                renderCinemas()
+            } catch (_: Exception) {
+                // Giữ nguyên dữ liệu mẫu ShowtimeSamples khi API chưa bật / offline
+                usingLiveApi = false
+            }
+        }
+    }
+
+    private fun filterShowtimesForMovie(items: List<ShowtimeDto>, movieTitle: String): List<ShowtimeDto> {
+        val normalized = movieTitle.lowercase(Locale.ROOT)
+        val keywords = when {
+            normalized.contains("cát") || normalized.contains("dune") -> listOf("dune", "hành tinh cát")
+            normalized.contains("lật mặt") -> listOf("lật mặt")
+            normalized.contains("deadpool") -> listOf("deadpool")
+            normalized.contains("cảm xúc") || normalized.contains("inside") -> listOf("cảm xúc", "inside")
+            else -> listOf(normalized)
+        }
+        return items.filter { dto ->
+            val t = dto.tenPhim.lowercase(Locale.ROOT)
+            keywords.any { kw -> t.contains(kw) }
+        }
+    }
+
+    private fun mapApiShowtimesToCinemas(items: List<ShowtimeDto>): List<ShowCinema> {
+        val vnd = NumberFormat.getNumberInstance(Locale("vi", "VN"))
+        return items.groupBy { it.maRapChieu }.map { (cinemaId, cinemaShowtimes) ->
+            val first = cinemaShowtimes.first()
+            val minPrice = cinemaShowtimes.minOf { it.giaVeCoBan }.toLong()
+            val maxPrice = cinemaShowtimes.maxOf { it.giaVeCoBan }.toLong() + 90_000L
+            val groups = cinemaShowtimes
+                .groupBy { Pair(parseShowFormat(it.tenDinhDang), it.ngonNguChieu) }
+                .map { (key, list) ->
+                    val (fmt, lang) = key
+                    val slots = list.map { dto ->
+                        val hhmm = dto.gioBatDau.take(5)
+                        val isOpen = dto.trangThai.equals("MO_BAN", ignoreCase = true)
+                        Showtime(
+                            time = hhmm,
+                            seatsLeft = if (isOpen) 48 else 0,
+                            note = dto.ghiChu ?: "${dto.tenPhong} • ${formatIsoDateShort(dto.ngayChieu)}",
+                            apiShowtimeId = dto.maSuatChieu,
+                            roomName = dto.tenPhong,
+                            basePrice = dto.giaVeCoBan.toLong(),
+                            showDateIso = dto.ngayChieu
+                        )
+                    }
+                    ShowGroup(format = fmt, language = lang, times = slots)
+                }
+
+            val areaId = if (first.tenRap.contains("Hà Nội", ignoreCase = true)) "hanoi" else ShowtimeSamples.DEFAULT_AREA_ID
+            ShowCinema(
+                id = "api_cinema_$cinemaId",
+                areaId = areaId,
+                name = first.tenRap,
+                shortName = first.tenRap.substringBefore(" -").ifBlank { first.tenRap },
+                badge = "API",
+                distance = null,
+                address = "${first.tenPhong} • Dữ liệu trực tiếp từ CineNow API",
+                features = groups.map { it.format.title }.distinct(),
+                priceRange = "${vnd.format(minPrice)} đ - ${vnd.format(maxPrice)} đ",
+                groups = groups
+            )
+        }
+    }
+
+    private fun parseShowFormat(tenDinhDang: String): ShowFormat {
+        val upper = tenDinhDang.uppercase(Locale.ROOT)
+        return when {
+            upper.contains("IMAX") -> ShowFormat.IMAX_LASER
+            upper.contains("4DX") -> ShowFormat.FOUR_DX
+            upper.contains("SCREENX") -> ShowFormat.SCREEN_X
+            else -> ShowFormat.STANDARD_2D
+        }
+    }
+
+    private fun formatIsoDateShort(isoDate: String): String {
+        val parts = isoDate.split("-")
+        return if (parts.size == 3) "${parts[2]}/${parts[1]}" else isoDate
+    }
+
+    private fun formatIsoDateLabel(isoDate: String): String {
+        val parts = isoDate.split("-")
+        return if (parts.size == 3) "Ngày ${parts[2]}/${parts[1]}/${parts[0]}" else isoDate
     }
 
     private fun bindMovieInfo(posterRes: Int) {
@@ -236,7 +372,14 @@ class ShowtimeFragment : Fragment() {
         container.removeAllViews()
         slotViews.clear()
 
-        val visible = ShowtimeSamples.cinemasFor(selectedArea.id, formatFilter)
+        val visible = if (usingLiveApi && apiCinemas.isNotEmpty()) {
+            apiCinemas.mapNotNull { cinema ->
+                val groups = if (formatFilter == null) cinema.groups else cinema.groups.filter { it.format == formatFilter }
+                if (groups.isEmpty()) null else cinema to groups
+            }
+        } else {
+            ShowtimeSamples.cinemasFor(selectedArea.id, formatFilter)
+        }
         visibleCinemaCount = visible.size
         binding.tvCinemaCount.text = "${visible.size} cụm rạp"
 
@@ -387,9 +530,14 @@ class ShowtimeFragment : Fragment() {
         styleSlot(slot, selected = true)
 
         selectedKey = slot.key
+        selectedCinemaFull = slot.cinema.name
         selectedCinemaShort = slot.cinema.shortName
+        selectedRoomName = st.roomName
         selectedTime = st.time
         selectedFormat = slot.format.title
+        selectedLanguage = slot.cinema.groups.firstOrNull { it.format == slot.format }?.language ?: "Phụ đề tiếng Việt"
+        selectedApiShowtimeId = st.apiShowtimeId
+        selectedApiDateLabel = st.showDateIso?.let { formatIsoDateLabel(it) }
         updateSummary()
 
         message("Đã chọn suất chiếu", "$selectedMovieTitle • ${st.time} (${slot.cinema.shortName})")
@@ -401,24 +549,34 @@ class ShowtimeFragment : Fragment() {
 
         val cinema = ShowtimeSamples.cinemas.firstOrNull { it.id == ShowtimeSamples.DEFAULT_CINEMA_ID } ?: return
         selectedKey = slotKey(cinema.id, ShowtimeSamples.DEFAULT_FORMAT, ShowtimeSamples.DEFAULT_TIME)
+        selectedCinemaFull = cinema.name
         selectedCinemaShort = cinema.shortName
+        selectedRoomName = "Phòng 03"
         selectedTime = ShowtimeSamples.DEFAULT_TIME
         selectedFormat = ShowtimeSamples.DEFAULT_FORMAT.title
+        selectedLanguage = "Phụ đề tiếng Việt"
+        selectedApiShowtimeId = 0
+        selectedApiDateLabel = null
     }
 
     private fun clearSelection() {
         selectedKey = null
+        selectedCinemaFull = ""
         selectedCinemaShort = ""
+        selectedRoomName = "Phòng 01"
         selectedTime = ""
         selectedFormat = ""
+        selectedApiShowtimeId = 0
+        selectedApiDateLabel = null
     }
 
     private fun updateSummary() {
         val hasSelection = selectedKey != null
+        val displayDate = selectedApiDateLabel ?: selectedDateLabel
         binding.tvSelectedSummary.text = if (hasSelection) {
-            "$selectedCinemaShort • $selectedTime • $selectedDateLabel"
+            "$selectedCinemaShort • $selectedTime • $displayDate"
         } else {
-            "Chưa chọn suất chiếu • $selectedDateLabel"
+            "Chưa chọn suất chiếu • $displayDate"
         }
         binding.tvSelectedFormat.text = selectedFormat.uppercase()
         binding.btnContinueSeat.alpha = if (hasSelection) 1f else 0.5f
@@ -435,12 +593,28 @@ class ShowtimeFragment : Fragment() {
                 message("Chưa chọn suất chiếu", "Vui lòng chọn một suất chiếu để tiếp tục")
                 return@setOnClickListener
             }
+            val displayDate = selectedApiDateLabel ?: selectedDateLabel
+            BookingDraft.setShowtimeSelection(
+                apiShowtimeId = selectedApiShowtimeId,
+                movieTitle = selectedMovieTitle,
+                cinemaName = selectedCinemaFull.ifBlank { selectedCinemaShort },
+                cinemaShortName = selectedCinemaShort,
+                roomName = selectedRoomName,
+                showDateLabel = displayDate,
+                showTime = selectedTime,
+                format = selectedFormat,
+                language = selectedLanguage,
+                fromApi = usingLiveApi && selectedApiShowtimeId > 0
+            )
             val args = bundleOf(
                 MovieDetailFragment.ARG_MOVIE_TITLE to selectedMovieTitle,
                 "showtime" to selectedTime,
                 "cinema" to selectedCinemaShort,
-                "dateLabel" to selectedDateLabel,
-                "format" to selectedFormat
+                "cinemaFull" to selectedCinemaFull.ifBlank { selectedCinemaShort },
+                "roomName" to selectedRoomName,
+                "dateLabel" to displayDate,
+                "format" to selectedFormat,
+                "arg_showtime_id" to selectedApiShowtimeId
             )
             try {
                 findNavController().navigate(R.id.smartSeatSetupFragment, args)

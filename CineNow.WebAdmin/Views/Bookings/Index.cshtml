@@ -1,0 +1,269 @@
+@model AdminBookingIndexViewModel
+@{
+    ViewData["Title"] = "Quản lý đơn đặt vé";
+    var currentUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    string StatusBadgeClass(string status) => status switch
+    {
+        "SAP_XEM" => "pill pill-paid",
+        "CHO_THANH_TOAN" => "pill pill-pending",
+        "DA_HUY" => "pill pill-cancelled",
+        "DA_SU_DUNG" => "pill pill-used",
+        _ => "pill pill-neutral"
+    };
+    string StatusLabel(string status) => status switch
+    {
+        "SAP_XEM" => "Đã thanh toán (Sắp xem)",
+        "CHO_THANH_TOAN" => "Chờ thanh toán",
+        "DA_HUY" => "Đã hủy",
+        "DA_SU_DUNG" => "Đã sử dụng",
+        _ => status
+    };
+}
+
+<link rel="stylesheet" href="~/css/booking-admin.css" asp-append-version="true" />
+
+<div class="booking-wide">
+    <section class="card">
+        <div class="page-header">
+            <div>
+                <h1>Quản lý đơn đặt vé (Booking)</h1>
+                <p class="page-sub">Tra cứu đơn, lọc theo trạng thái/suất chiếu/ngày và kiểm tra lịch sử thanh toán mô phỏng.</p>
+            </div>
+            <div class="btn-row">
+                <span class="source-pill">API thật: CineNow.WebAPI</span>
+                <a class="btn btn-secondary" asp-controller="Bookings" asp-action="SeatMap">Xem sơ đồ ghế theo suất</a>
+            </div>
+        </div>
+
+        @if (Model.IsAuthenticated)
+        {
+            <div class="session-bar">
+                <div>
+                    Đang đăng nhập: <strong>@Model.AdminDisplayName</strong> (@Model.AdminEmail) — Vai trò: <strong>@Model.AdminRole</strong>
+                </div>
+                <div class="btn-row">
+                    <form asp-action="CleanupExpired" method="post" style="display:inline;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-secondary btn-sm">Dọn ghế giữ &amp; đơn quá hạn</button>
+                    </form>
+                    <form asp-action="Logout" method="post" style="display:inline;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-danger btn-sm">Đăng xuất</button>
+                    </form>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.SuccessMessage))
+        {
+            <div class="alert alert-success">@Model.SuccessMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-error">
+                @if (Model.ErrorStatusCode.HasValue)
+                {
+                    <strong>HTTP @Model.ErrorStatusCode:</strong>
+                }
+                @Model.ErrorMessage
+            </div>
+        }
+
+        @if (!Model.IsAuthenticated)
+        {
+            <div class="login-box">
+                <h2>Đăng nhập quản trị viên (JWT qua /api/auth/login)</h2>
+                <p class="muted">
+                    API <code>GET /api/admin/bookings</code> yêu cầu JWT có vai trò <code>ADMIN</code>.
+                    Tài khoản dev mẫu: <code>admin@cinenow.vn</code> / <code>CineNow@123</code>.
+                </p>
+                <form asp-action="Login" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                    <div class="form-field" style="margin-bottom:10px;">
+                        <label for="TaiKhoan">Tài khoản / Email</label>
+                        <input id="TaiKhoan" name="TaiKhoan" value="admin@cinenow.vn" required />
+                    </div>
+                    <div class="form-field" style="margin-bottom:12px;">
+                        <label for="MatKhau">Mật khẩu</label>
+                        <input id="MatKhau" name="MatKhau" type="password" placeholder="Nhập mật khẩu Admin" required />
+                    </div>
+                    <button type="submit" class="btn btn-primary">Đăng nhập Admin</button>
+                </form>
+            </div>
+        }
+        else if (Model.Data is not null)
+        {
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">Tổng đơn theo bộ lọc</span>
+                    <span class="kpi-value">@Model.Data.Summary.TotalBookings</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Chờ thanh toán</span>
+                    <span class="kpi-value" style="color:#b45309;">@Model.Data.Summary.PendingPaymentCount</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Đã thanh toán / Đã dùng</span>
+                    <span class="kpi-value" style="color:#065f46;">@Model.Data.Summary.PaidCount</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Đã hủy</span>
+                    <span class="kpi-value" style="color:#991b1b;">@Model.Data.Summary.CancelledCount</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Doanh thu đã thanh toán</span>
+                    <span class="kpi-value">@Model.Data.Summary.TotalPaidRevenue.ToString("N0")đ</span>
+                </div>
+            </div>
+
+            <form method="get" asp-action="Index" class="filter-form">
+                <div class="form-field">
+                    <label for="keyword">Từ khóa (mã vé, tên, email, SĐT, phim)</label>
+                    <input id="keyword" name="keyword" value="@Model.Keyword" placeholder="VD: CN-261213..." />
+                </div>
+                <div class="form-field">
+                    <label for="status">Trạng thái vé</label>
+                    <select id="status" name="status">
+                        <option value="">-- Tất cả --</option>
+                        <option value="CHO_THANH_TOAN" selected="@(Model.Status == "CHO_THANH_TOAN")">Chờ thanh toán</option>
+                        <option value="SAP_XEM" selected="@(Model.Status == "SAP_XEM")">Đã thanh toán (Sắp xem)</option>
+                        <option value="DA_SU_DUNG" selected="@(Model.Status == "DA_SU_DUNG")">Đã sử dụng</option>
+                        <option value="DA_HUY" selected="@(Model.Status == "DA_HUY")">Đã hủy</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="showtimeId">Suất chiếu</label>
+                    <select id="showtimeId" name="showtimeId">
+                        <option value="">-- Tất cả suất chiếu --</option>
+                        @foreach (var st in Model.ShowtimeOptions)
+                        {
+                            <option value="@st.MaSuatChieu" selected="@(Model.ShowtimeId == st.MaSuatChieu)">
+                                #@st.MaSuatChieu - @st.TenPhim (@st.NgayChieu.ToString("dd/MM") @st.GioBatDau.ToString("HH:mm"))
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="fromDate">Từ ngày chiếu</label>
+                    <input id="fromDate" name="fromDate" type="date" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" />
+                </div>
+                <div class="form-field">
+                    <label for="toDate">Đến ngày chiếu</label>
+                    <input id="toDate" name="toDate" type="date" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" />
+                </div>
+                <div class="btn-row">
+                    <button type="submit" class="btn btn-primary">Lọc dữ liệu</button>
+                    <a class="btn btn-secondary" asp-action="Index">Xóa lọc</a>
+                </div>
+            </form>
+
+            @if (Model.Data.Items.Count == 0)
+            {
+                <div class="alert alert-info">Không tìm thấy đơn đặt vé nào khớp với điều kiện lọc hiện tại.</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Mã vé</th>
+                                <th>Khách hàng</th>
+                                <th>Phim &amp; Suất chiếu</th>
+                                <th>Ghế</th>
+                                <th>Tổng tiền</th>
+                                <th>Trạng thái</th>
+                                <th>Thanh toán gần nhất</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Data.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@item.MaVeCode</strong><br />
+                                        <span class="muted">#@item.MaDonDatVe • @item.NgayDat.ToString("dd/MM/yyyy HH:mm")</span>
+                                    </td>
+                                    <td>
+                                        <strong>@item.TenNguoiDung</strong><br />
+                                        <span class="muted">@item.EmailNguoiDung</span><br />
+                                        <span class="muted">@item.SoDienThoaiNguoiDung</span>
+                                    </td>
+                                    <td>
+                                        <strong>@item.TenPhim</strong><br />
+                                        <span class="muted">@item.TenRap • @item.TenPhong (@item.TenDinhDang)</span><br />
+                                        <span class="muted">@item.NgayChieu.ToString("dd/MM/yyyy") @item.GioBatDau.ToString("HH:mm")</span>
+                                    </td>
+                                    <td>
+                                        <strong>@string.Join(", ", item.SeatCodes)</strong><br />
+                                        <span class="muted">@item.SoLuongGhe ghế</span>
+                                    </td>
+                                    <td><strong>@item.TongThanhToan.ToString("N0")đ</strong></td>
+                                    <td>
+                                        <span class="@StatusBadgeClass(item.TrangThaiVe)">@StatusLabel(item.TrangThaiVe)</span>
+                                        @if (item.ThoiGianHetHan.HasValue && item.TrangThaiVe == "CHO_THANH_TOAN")
+                                        {
+                                            <div class="muted" style="margin-top:4px;">Hạn: @item.ThoiGianHetHan.Value.ToString("HH:mm dd/MM")</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(item.PhuongThucThanhToanMoiNhat))
+                                        {
+                                            <span>@item.PhuongThucThanhToanMoiNhat</span><br />
+                                            <span class="muted">@item.TrangThaiThanhToanMoiNhat</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Chưa thanh toán</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="btn-row">
+                                            <a class="btn btn-primary btn-sm" asp-action="Details" asp-route-id="@item.MaDonDatVe">Chi tiết</a>
+                                            <a class="btn btn-secondary btn-sm" asp-action="SeatMap" asp-route-showtimeId="@item.MaSuatChieu">Sơ đồ ghế</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination">
+                    <span>Hiển thị trang <strong>@Model.Data.Page</strong> / <strong>@Model.TotalPages</strong> (Tổng <strong>@Model.Data.TotalCount</strong> đơn)</span>
+                    <div class="btn-row">
+                        @if (Model.Data.Page > 1)
+                        {
+                            <a class="btn btn-secondary btn-sm"
+                               asp-action="Index"
+                               asp-route-status="@Model.Status"
+                               asp-route-showtimeId="@Model.ShowtimeId"
+                               asp-route-keyword="@Model.Keyword"
+                               asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                               asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                               asp-route-page="@(Model.Data.Page - 1)"
+                               asp-route-pageSize="@Model.PageSize">← Trang trước</a>
+                        }
+                        @if (Model.Data.Page < Model.TotalPages)
+                        {
+                            <a class="btn btn-secondary btn-sm"
+                               asp-action="Index"
+                               asp-route-status="@Model.Status"
+                               asp-route-showtimeId="@Model.ShowtimeId"
+                               asp-route-keyword="@Model.Keyword"
+                               asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                               asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                               asp-route-page="@(Model.Data.Page + 1)"
+                               asp-route-pageSize="@Model.PageSize">Trang sau →</a>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </section>
+</div>
