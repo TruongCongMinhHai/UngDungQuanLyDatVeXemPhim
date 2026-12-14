@@ -1,7 +1,7 @@
 ﻿using System.Security.Claims;
-using CineNow.WebAPI.DTOs.Common;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.Auth;
+using CineNow.WebAPI.DTOs.Common;
 using CineNow.WebAPI.Models;
 using CineNow.WebAPI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -14,18 +14,24 @@ namespace CineNow.WebAPI.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
+    private const int OtpExpiryMinutes = 5;
+    private const int MaxOtpFailedAttempts = 5;
+
     private readonly CineNowDbContext _db;
     private readonly PasswordHasherService _passwordHasher;
     private readonly JwtTokenService _jwtService;
+    private readonly IHostEnvironment _environment;
 
     public AuthController(
         CineNowDbContext db,
         PasswordHasherService passwordHasher,
-        JwtTokenService jwtService)
+        JwtTokenService jwtService,
+        IHostEnvironment environment)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _jwtService = jwtService;
+        _environment = environment;
     }
 
     [HttpPost("register")]
@@ -47,7 +53,7 @@ public class AuthController : ControllerBase
 
         if (exists)
         {
-            return Conflict(ApiResponse<AuthResponse>.Fail("Email, sá»‘ Ä‘iá»‡n thoáº¡i hoáº·c tÃªn tÃ i khoáº£n Ä‘Ã£ tá»“n táº¡i."));
+            return Conflict(ApiResponse<AuthResponse>.Fail("Email, số điện thoại hoặc tên tài khoản đã tồn tại."));
         }
 
         var defaultRank = await _db.HangThanhViens
@@ -57,7 +63,7 @@ public class AuthController : ControllerBase
         if (defaultRank is null)
         {
             return StatusCode(StatusCodes.Status500InternalServerError,
-                ApiResponse<AuthResponse>.Fail("ChÆ°a cÃ³ dá»¯ liá»‡u HangThanhVien. Vui lÃ²ng cháº¡y script Database/dtb_CineNow.sql."));
+                ApiResponse<AuthResponse>.Fail("Chưa có dữ liệu HangThanhVien. Vui lòng chạy script Database/dtb_CineNow.sql."));
         }
 
         var user = new NguoiDung
@@ -82,7 +88,7 @@ public class AuthController : ControllerBase
         user.HangThanhVien = defaultRank;
         var response = await CreateSessionAndResponseAsync(user, request.TenThietBi, null, cancellationToken);
 
-        return Ok(ApiResponse<AuthResponse>.Ok(response, "ÄÄƒng kÃ½ tÃ i khoáº£n thÃ nh cÃ´ng."));
+        return Ok(ApiResponse<AuthResponse>.Ok(response, "Đăng ký tài khoản thành công."));
     }
 
     [HttpPost("login")]
@@ -90,28 +96,167 @@ public class AuthController : ControllerBase
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken)
     {
-        var key = request.TaiKhoan.Trim();
-
-        var user = await _db.NguoiDungs
-            .Include(u => u.HangThanhVien)
-            .FirstOrDefaultAsync(u =>
-                u.Email == key.ToLower()
-                || u.SoDienThoai == key
-                || u.TenTaiKhoan == key,
-                cancellationToken);
+        var user = await FindUserByIdentifierAsync(request.TaiKhoan, includeRank: true, cancellationToken);
 
         if (user is null || !_passwordHasher.VerifyPassword(user, user.MatKhauHash, request.MatKhau))
         {
-            return Unauthorized(ApiResponse<AuthResponse>.Fail("TÃ i khoáº£n hoáº·c máº­t kháº©u khÃ´ng Ä‘Ãºng."));
+            return Unauthorized(ApiResponse<AuthResponse>.Fail("Tài khoản hoặc mật khẩu không đúng."));
         }
 
         if (!user.TrangThaiHoatDong)
         {
-            return Forbid();
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponse<AuthResponse>.Fail("Tài khoản đã bị khóa."));
         }
 
         var response = await CreateSessionAndResponseAsync(user, request.TenThietBi, request.FcmToken, cancellationToken);
-        return Ok(ApiResponse<AuthResponse>.Ok(response, "ÄÄƒng nháº­p thÃ nh cÃ´ng."));
+        return Ok(ApiResponse<AuthResponse>.Ok(response, "Đăng nhập thành công."));
+    }
+
+    [HttpPost("forgot-password")]
+    public async Task<ActionResult<ApiResponse<OtpSendResponseDto>>> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var purpose = NormalizeOtpPurpose(request.MucDich);
+        if (purpose is null)
+        {
+            return BadRequest(ApiResponse<OtpSendResponseDto>.Fail("Mục đích OTP không hợp lệ."));
+        }
+
+        var user = await FindUserByIdentifierAsync(request.TaiKhoan, includeRank: false, cancellationToken);
+        if (user is null)
+        {
+            return NotFound(ApiResponse<OtpSendResponseDto>.Fail("Không tìm thấy tài khoản với email hoặc số điện thoại này."));
+        }
+
+        var activeOtps = await _db.MaXacMinhOTPs
+            .Where(o => o.MaNguoiDungNo == user.MaNguoiDung && o.MucDich == purpose && !o.DaSuDung)
+            .ToListAsync(cancellationToken);
+
+        foreach (var oldOtp in activeOtps)
+        {
+            oldOtp.DaSuDung = true;
+        }
+
+        var code = Random.Shared.Next(100000, 1000000).ToString();
+        var now = DateTime.Now;
+
+        _db.MaXacMinhOTPs.Add(new MaXacMinhOTP
+        {
+            MaNguoiDungNo = user.MaNguoiDung,
+            MaCode = code,
+            MucDich = purpose,
+            SoLanThuSai = 0,
+            NgayTao = now,
+            ThoiGianHetHan = now.AddMinutes(OtpExpiryMinutes),
+            DaSuDung = false
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Ok(ApiResponse<OtpSendResponseDto>.Ok(new OtpSendResponseDto
+        {
+            MaskedTarget = MaskIdentifier(request.TaiKhoan.Trim()),
+            ExpiresInSeconds = OtpExpiryMinutes * 60,
+            DevOtpCode = _environment.IsDevelopment() ? code : null
+        }, "Đã tạo mã xác minh 6 chữ số."));
+    }
+
+    [HttpPost("verify-otp")]
+    public async Task<ActionResult<ApiResponse<VerifyOtpResponseDto>>> VerifyOtp(
+        [FromBody] VerifyOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var purpose = NormalizeOtpPurpose(request.MucDich);
+        if (purpose is null)
+        {
+            return BadRequest(ApiResponse<VerifyOtpResponseDto>.Fail("Mục đích OTP không hợp lệ."));
+        }
+
+        var user = await FindUserByIdentifierAsync(request.TaiKhoan, includeRank: false, cancellationToken);
+        if (user is null)
+        {
+            return NotFound(ApiResponse<VerifyOtpResponseDto>.Fail("Không tìm thấy tài khoản."));
+        }
+
+        var otp = await _db.MaXacMinhOTPs
+            .Where(o => o.MaNguoiDungNo == user.MaNguoiDung && o.MucDich == purpose && !o.DaSuDung)
+            .OrderByDescending(o => o.NgayTao)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (otp is null || otp.ThoiGianHetHan <= DateTime.Now)
+        {
+            return BadRequest(ApiResponse<VerifyOtpResponseDto>.Fail("Mã xác minh đã hết hạn hoặc không tồn tại. Vui lòng gửi lại mã mới."));
+        }
+
+        if (otp.SoLanThuSai >= MaxOtpFailedAttempts)
+        {
+            return BadRequest(ApiResponse<VerifyOtpResponseDto>.Fail("Bạn đã nhập sai quá 5 lần. Vui lòng gửi lại mã mới."));
+        }
+
+        if (!string.Equals(otp.MaCode.Trim(), request.MaCode.Trim(), StringComparison.Ordinal))
+        {
+            otp.SoLanThuSai += 1;
+            await _db.SaveChangesAsync(cancellationToken);
+            return BadRequest(ApiResponse<VerifyOtpResponseDto>.Fail("Mã xác minh không đúng."));
+        }
+
+        if (purpose == "VERIFY_ACCOUNT")
+        {
+            user.DaXacMinhEmail = true;
+            otp.DaSuDung = true;
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
+        return Ok(ApiResponse<VerifyOtpResponseDto>.Ok(new VerifyOtpResponseDto
+        {
+            Verified = true,
+            MucDich = purpose
+        }, "Xác minh mã OTP thành công."));
+    }
+
+    [HttpPost("reset-password")]
+    public async Task<ActionResult<ApiResponse<object?>>> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var user = await FindUserByIdentifierAsync(request.TaiKhoan, includeRank: false, cancellationToken);
+        if (user is null)
+        {
+            return NotFound(ApiResponse<object?>.Fail("Không tìm thấy tài khoản."));
+        }
+
+        var otp = await _db.MaXacMinhOTPs
+            .Where(o => o.MaNguoiDungNo == user.MaNguoiDung && o.MucDich == "RESET_PASSWORD" && !o.DaSuDung)
+            .OrderByDescending(o => o.NgayTao)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (otp is null || otp.ThoiGianHetHan <= DateTime.Now)
+        {
+            return BadRequest(ApiResponse<object?>.Fail("Phiên xác minh OTP đã hết hạn. Vui lòng yêu cầu mã mới."));
+        }
+
+        if (otp.SoLanThuSai >= MaxOtpFailedAttempts || !string.Equals(otp.MaCode.Trim(), request.MaCode.Trim(), StringComparison.Ordinal))
+        {
+            return BadRequest(ApiResponse<object?>.Fail("Mã xác minh OTP không hợp lệ."));
+        }
+
+        user.MatKhauHash = _passwordHasher.HashPassword(user, request.MatKhauMoi);
+        otp.DaSuDung = true;
+
+        var activeSessions = await _db.PhienDangNhaps
+            .Where(s => s.MaNguoiDungNo == user.MaNguoiDung && !s.DaThuHoi)
+            .ToListAsync(cancellationToken);
+
+        foreach (var session in activeSessions)
+        {
+            session.DaThuHoi = true;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Ok(ApiResponse<object?>.Ok(null, "Đặt lại mật khẩu thành công."));
     }
 
     [HttpPost("refresh")]
@@ -128,12 +273,12 @@ public class AuthController : ControllerBase
 
         if (session is null || session.DaThuHoi || session.ThoiGianHetHan <= DateTime.Now)
         {
-            return Unauthorized(ApiResponse<AuthResponse>.Fail("Refresh token khÃ´ng há»£p lá»‡ hoáº·c Ä‘Ã£ háº¿t háº¡n."));
+            return Unauthorized(ApiResponse<AuthResponse>.Fail("Refresh token không hợp lệ hoặc đã hết hạn."));
         }
 
         if (!session.NguoiDung.TrangThaiHoatDong)
         {
-            return Unauthorized(ApiResponse<AuthResponse>.Fail("TÃ i khoáº£n Ä‘Ã£ bá»‹ khÃ³a."));
+            return Unauthorized(ApiResponse<AuthResponse>.Fail("Tài khoản đã bị khóa."));
         }
 
         var (rawRefresh, newHash, newExpiry) = _jwtService.GenerateRefreshToken();
@@ -150,7 +295,7 @@ public class AuthController : ControllerBase
             RefreshToken = rawRefresh,
             MaPhien = session.MaPhien,
             User = MapUserSummary(session.NguoiDung)
-        }, "LÃ m má»›i token thÃ nh cÃ´ng."));
+        }, "Làm mới token thành công."));
     }
 
     [HttpPost("logout")]
@@ -160,7 +305,7 @@ public class AuthController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
         {
-            return Ok(ApiResponse<object?>.Ok(null, "ÄÃ£ Ä‘Äƒng xuáº¥t."));
+            return Ok(ApiResponse<object?>.Ok(null, "Đã đăng xuất."));
         }
 
         var tokenHash = JwtTokenService.HashToken(request.RefreshToken);
@@ -173,7 +318,7 @@ public class AuthController : ControllerBase
             await _db.SaveChangesAsync(cancellationToken);
         }
 
-        return Ok(ApiResponse<object?>.Ok(null, "ÄÄƒng xuáº¥t thÃ nh cÃ´ng."));
+        return Ok(ApiResponse<object?>.Ok(null, "Đăng xuất thành công."));
     }
 
     [Authorize]
@@ -183,7 +328,7 @@ public class AuthController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId is null)
         {
-            return Unauthorized(ApiResponse<List<SessionDto>>.Fail("KhÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c ngÆ°á»i dÃ¹ng."));
+            return Unauthorized(ApiResponse<List<SessionDto>>.Fail("Không xác định được người dùng."));
         }
 
         var sessions = await _db.PhienDangNhaps
@@ -212,7 +357,7 @@ public class AuthController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId is null)
         {
-            return Unauthorized(ApiResponse<object?>.Fail("KhÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c ngÆ°á»i dÃ¹ng."));
+            return Unauthorized(ApiResponse<object?>.Fail("Không xác định được người dùng."));
         }
 
         var session = await _db.PhienDangNhaps
@@ -220,13 +365,34 @@ public class AuthController : ControllerBase
 
         if (session is null)
         {
-            return NotFound(ApiResponse<object?>.Fail("KhÃ´ng tÃ¬m tháº¥y phiÃªn Ä‘Äƒng nháº­p."));
+            return NotFound(ApiResponse<object?>.Fail("Không tìm thấy phiên đăng nhập."));
         }
 
         session.DaThuHoi = true;
         await _db.SaveChangesAsync(cancellationToken);
 
-        return Ok(ApiResponse<object?>.Ok(null, "ÄÃ£ thu há»“i phiÃªn Ä‘Äƒng nháº­p."));
+        return Ok(ApiResponse<object?>.Ok(null, "Đã thu hồi phiên đăng nhập."));
+    }
+
+    private async Task<NguoiDung?> FindUserByIdentifierAsync(
+        string identifier,
+        bool includeRank,
+        CancellationToken cancellationToken)
+    {
+        var key = identifier.Trim();
+        var lowerKey = key.ToLowerInvariant();
+
+        IQueryable<NguoiDung> query = _db.NguoiDungs;
+        if (includeRank)
+        {
+            query = query.Include(u => u.HangThanhVien);
+        }
+
+        return await query.FirstOrDefaultAsync(u =>
+            u.Email == lowerKey
+            || u.SoDienThoai == key
+            || u.TenTaiKhoan == key,
+            cancellationToken);
     }
 
     private async Task<AuthResponse> CreateSessionAndResponseAsync(
@@ -268,6 +434,24 @@ public class AuthController : ControllerBase
         return int.TryParse(raw, out var id) ? id : null;
     }
 
+    private static string? NormalizeOtpPurpose(string? purpose)
+    {
+        var normalized = string.IsNullOrWhiteSpace(purpose)
+            ? "RESET_PASSWORD"
+            : purpose.Trim().ToUpperInvariant();
+        return normalized is "RESET_PASSWORD" or "VERIFY_ACCOUNT" ? normalized : null;
+    }
+
+    private static string MaskIdentifier(string value)
+    {
+        var atIndex = value.IndexOf('@');
+        if (atIndex > 2)
+        {
+            return $"{value[..2]}***{value[atIndex..]}";
+        }
+        return value.Length > 4 ? $"***{value[^4..]}" : value;
+    }
+
     private static UserSummaryDto MapUserSummary(NguoiDung user) => new()
     {
         MaNguoiDung = user.MaNguoiDung,
@@ -281,4 +465,3 @@ public class AuthController : ControllerBase
         TenHang = user.HangThanhVien?.TenHang ?? "Standard"
     };
 }
-

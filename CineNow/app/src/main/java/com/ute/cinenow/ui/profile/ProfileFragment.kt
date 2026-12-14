@@ -5,10 +5,16 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navOptions
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentProfileBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.ProfileApiService
+import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class ProfileFragment : Fragment() {
 
@@ -24,7 +30,39 @@ class ProfileFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        loadProfileFromApi()
         setupClickListeners()
+    }
+
+    private fun loadProfileFromApi() {
+        val tokenManager = TokenManager(requireContext())
+        if (!tokenManager.isLoggedIn()) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<ProfileApiService>(requireContext())
+                val response = service.getMyProfile()
+                val body = response.body()
+
+                if (response.isSuccessful && body?.success == true && body.data != null) {
+                    val profile = body.data
+                    if (_binding == null) return@launch
+
+                    binding.tvUserName.text = profile.hoTen
+                    binding.tvUserEmail.text = profile.email
+                    binding.tvUserMSSV.text = if (!profile.mssv.isNullOrBlank()) {
+                        "MSSV: ${profile.mssv} • ${profile.tenHang} (${profile.diemCinePoint} điểm)"
+                    } else {
+                        "Hạng ${profile.tenHang} • ${profile.diemCinePoint} CinePoint"
+                    }
+                } else if (response.code() == 401) {
+                    tokenManager.clearSession()
+                    showCineMessage("Phiên đăng nhập đã hết hạn, đang hiển thị chế độ xem trước")
+                }
+            } catch (_: Exception) {
+                // Giữ giao diện mặc định nếu chưa bật WebAPI hoặc mất kết nối
+            }
+        }
     }
 
     /**
@@ -73,9 +111,10 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        // 7. Nút Đăng xuất -> Quay về màn Đăng nhập (#1) và xóa stack điều hướng
+        // 7. Nút Đăng xuất -> Xóa token và quay về màn Đăng nhập (#1)
         binding.btnLogout.setOnClickListener {
             it.animatePress {
+                TokenManager(requireContext()).clearSession()
                 findNavController().navigate(
                     R.id.loginFragment,
                     null,
@@ -87,7 +126,6 @@ class ProfileFragment : Fragment() {
         }
     }
 
-    // Hiệu ứng ấn nhả nút mượt mà
     private fun View.animatePress(action: () -> Unit) {
         animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).withEndAction {
             animate().scaleX(1.0f).scaleY(1.0f).setDuration(80).withEndAction {

@@ -1,0 +1,45 @@
+﻿@model AdminLoginViewModel
+@{
+    ViewData["Title"] = "Đăng nhập Admin";
+}
+
+<div class="login-wrapper">
+    <div class="login-card">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+            <div class="brand-logo" style="width:44px;height:44px;font-size:18px;">CN</div>
+            <div>
+                <h2 style="margin:0;font-size:20px;">CineNow Web Admin</h2>
+                <div style="font-size:13px;color:var(--cine-muted);">Đăng nhập bằng tài khoản Quản trị viên</div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">@Model.ErrorMessage</div>
+        }
+
+        <form asp-controller="Account" asp-action="Login" method="post">
+            @Html.AntiForgeryToken()
+            <div class="form-group">
+                <label class="form-label">Email hoặc tên đăng nhập</label>
+                <input asp-for="TaiKhoan" class="input w-100" placeholder="admin@cinenow.vn" />
+                <span asp-validation-for="TaiKhoan" style="color:var(--cine-danger);font-size:12px;"></span>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Mật khẩu</label>
+                <input asp-for="MatKhau" type="password" class="input w-100" placeholder="Nhập mật khẩu" />
+                <span asp-validation-for="MatKhau" style="color:var(--cine-danger);font-size:12px;"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100" style="padding:11px;margin-top:6px;">
+                Đăng nhập vào hệ thống
+            </button>
+        </form>
+
+        <div class="alert alert-info" style="margin-top:18px;margin-bottom:0;font-size:12.5px;">
+            <strong>Tài khoản Admin mẫu (Dev):</strong><br />
+            Email: <code>admin@cinenow.vn</code> • Mật khẩu: <code>CineNow@123</code>
+        </div>
+    </div>
+</div>

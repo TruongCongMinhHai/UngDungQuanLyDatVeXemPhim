@@ -1,6 +1,7 @@
-﻿using CineNow.WebAPI.DTOs.Common;
+﻿using System.Security.Claims;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.Catalog;
+using CineNow.WebAPI.DTOs.Common;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +25,16 @@ public class MoviesController : ControllerBase
         [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
-        var query = _db.Phims.AsNoTracking().AsQueryable();
+        var userId = GetCurrentUserId();
+        var remindedIds = userId.HasValue
+            ? (await _db.NhacNhoPhims
+                .AsNoTracking()
+                .Where(n => n.MaNguoiDungNo == userId.Value)
+                .Select(n => n.MaPhimNo)
+                .ToListAsync(cancellationToken)).ToHashSet()
+            : new HashSet<int>();
+
+        var query = _db.Phims.AsNoTracking().AsSplitQuery().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -58,9 +68,19 @@ public class MoviesController : ControllerBase
                 DiemDanhGiaTB = p.DiemDanhGiaTB,
                 TyLeKhuyenNghi = p.TyLeKhuyenNghi,
                 TrangThaiChieu = p.TrangThaiChieu,
-                TheLoais = p.PhimTheLoais.Select(pt => pt.TheLoai.TenTheLoai).ToList()
+                TheLoais = p.PhimTheLoais.Select(pt => pt.TheLoai.TenTheLoai).ToList(),
+                DinhDangs = p.SuatChieus
+                    .Where(s => s.TrangThai == "MO_BAN")
+                    .Select(s => s.PhongChieu.DinhDangChieu.TenDinhDang)
+                    .Distinct()
+                    .ToList()
             })
             .ToListAsync(cancellationToken);
+
+        foreach (var movie in movies)
+        {
+            movie.DaBatNhacNho = remindedIds.Contains(movie.MaPhim);
+        }
 
         return Ok(ApiResponse<List<MovieListItemDto>>.Ok(movies));
     }
@@ -70,8 +90,14 @@ public class MoviesController : ControllerBase
         int id,
         CancellationToken cancellationToken)
     {
+        var userId = GetCurrentUserId();
+        var isReminded = userId.HasValue && await _db.NhacNhoPhims
+            .AsNoTracking()
+            .AnyAsync(n => n.MaNguoiDungNo == userId.Value && n.MaPhimNo == id, cancellationToken);
+
         var movie = await _db.Phims
             .AsNoTracking()
+            .AsSplitQuery()
             .Where(p => p.MaPhim == id)
             .Select(p => new MovieDetailDto
             {
@@ -90,22 +116,52 @@ public class MoviesController : ControllerBase
                 TyLeKhuyenNghi = p.TyLeKhuyenNghi,
                 TrangThaiChieu = p.TrangThaiChieu,
                 TheLoais = p.PhimTheLoais.Select(pt => pt.TheLoai.TenTheLoai).ToList(),
+                DinhDangs = p.SuatChieus
+                    .Where(s => s.TrangThai == "MO_BAN")
+                    .Select(s => s.PhongChieu.DinhDangChieu.TenDinhDang)
+                    .Distinct()
+                    .ToList(),
+                GiaThapNhat = p.SuatChieus
+                    .Where(s => s.TrangThai == "MO_BAN")
+                    .Select(s => (decimal?)s.GiaVeCoBan)
+                    .Min(),
+                TongLuotDanhGia = p.DanhGiaPhims.Count(d => d.TrangThaiHienThi),
                 NgheSis = p.PhimNgheSis.Select(pn => new MovieArtistDto
                 {
                     MaNgheSi = pn.MaNgheSiNo,
                     HoTen = pn.NgheSi.HoTen,
                     AnhDaiDien = pn.NgheSi.AnhDaiDien,
                     VaiTro = pn.VaiTro
-                }).ToList()
+                }).ToList(),
+                DanhGias = p.DanhGiaPhims
+                    .Where(d => d.TrangThaiHienThi)
+                    .OrderByDescending(d => d.NgayDanhGia)
+                    .Select(d => new MovieReviewDto
+                    {
+                        MaDanhGia = d.MaDanhGia,
+                        TenNguoiDung = d.NguoiDung.HoTen,
+                        TenRap = d.RapChieu != null ? d.RapChieu.TenNgan : "CineNow",
+                        DiemSo = d.DiemSo,
+                        CoKhuyenNghi = d.CoKhuyenNghi,
+                        NoiDung = d.NoiDung,
+                        NgayDanhGia = d.NgayDanhGia
+                    }).ToList()
             })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (movie is null)
         {
-            return NotFound(ApiResponse<MovieDetailDto>.Fail("KhÃ´ng tÃ¬m tháº¥y phim."));
+            return NotFound(ApiResponse<MovieDetailDto>.Fail("Không tìm thấy phim."));
         }
 
+        movie.DaBatNhacNho = isReminded;
         return Ok(ApiResponse<MovieDetailDto>.Ok(movie));
+    }
+
+    private int? GetCurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(raw, out var id) ? id : null;
     }
 }
 
@@ -187,7 +243,7 @@ public class CinemasController : ControllerBase
         var cinemaExists = await _db.RapChieus.AnyAsync(r => r.MaRapChieu == id, cancellationToken);
         if (!cinemaExists)
         {
-            return NotFound(ApiResponse<List<RoomDto>>.Fail("KhÃ´ng tÃ¬m tháº¥y ráº¡p chiáº¿u."));
+            return NotFound(ApiResponse<List<RoomDto>>.Fail("Không tìm thấy rạp chiếu."));
         }
 
         var rooms = await _db.PhongChieus
@@ -272,4 +328,3 @@ public class ShowtimesController : ControllerBase
         return Ok(ApiResponse<List<ShowtimeDto>>.Ok(showtimes));
     }
 }
-

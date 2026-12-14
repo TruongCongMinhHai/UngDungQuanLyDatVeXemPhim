@@ -23,7 +23,9 @@ data class MovieListItemDto(
     val diemDanhGiaTB: Double,
     val tyLeKhuyenNghi: Int,
     val trangThaiChieu: String,
-    val theLoais: List<String>
+    val theLoais: List<String> = emptyList(),
+    val dinhDangs: List<String> = emptyList(),
+    val daBatNhacNho: Boolean = false
 )
 
 data class MovieArtistDto(
@@ -31,6 +33,16 @@ data class MovieArtistDto(
     val hoTen: String,
     val anhDaiDien: String?,
     val vaiTro: String
+)
+
+data class MovieReviewDto(
+    val maDanhGia: Int,
+    val tenNguoiDung: String,
+    val tenRap: String,
+    val diemSo: Double,
+    val coKhuyenNghi: Boolean,
+    val noiDung: String,
+    val ngayDanhGia: String
 )
 
 data class MovieDetailDto(
@@ -48,8 +60,13 @@ data class MovieDetailDto(
     val diemDanhGiaTB: Double,
     val tyLeKhuyenNghi: Int,
     val trangThaiChieu: String,
-    val theLoais: List<String>,
-    val ngheSis: List<MovieArtistDto>
+    val theLoais: List<String> = emptyList(),
+    val dinhDangs: List<String> = emptyList(),
+    val daBatNhacNho: Boolean = false,
+    val giaThapNhat: Double? = null,
+    val tongLuotDanhGia: Int = 0,
+    val ngheSis: List<MovieArtistDto> = emptyList(),
+    val danhGias: List<MovieReviewDto> = emptyList()
 )
 
 data class CinemaDto(

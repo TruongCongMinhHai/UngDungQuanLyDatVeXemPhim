@@ -1,0 +1,114 @@
+﻿@model List<AdminTicketListItemDto>
+@{
+    ViewData["Title"] = "Tra cứu Vé & Đặt vé";
+    var status = ViewBag.Status as string ?? "";
+    var search = ViewBag.Search as string ?? "";
+    var apiError = ViewBag.ApiError as string;
+
+    (string css, string text) GetStatusBadge(string st) => st switch
+    {
+        "SAP_XEM" => ("pill-primary", "Sắp xem"),
+        "DA_DUNG" => ("pill-success", "Đã sử dụng"),
+        "DA_HUY" => ("pill-danger", "Đã hủy"),
+        "CHO_THANH_TOAN" => ("pill-warning", "Chờ thanh toán"),
+        _ => ("pill-muted", st)
+    };
+}
+
+@if (!string.IsNullOrWhiteSpace(apiError))
+{
+    <div class="alert alert-danger">@apiError</div>
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <h2 class="card-title">Danh sách vé toàn hệ thống (@Model.Count)</h2>
+    </div>
+
+    <form method="get" asp-action="Index" class="filter-bar">
+        <input type="text" name="search" value="@search" class="input" style="min-width:260px;"
+               placeholder="Tìm theo mã vé, tên phim, tên/email khách..." />
+
+        <select name="status" class="select">
+            <option value="">Tất cả trạng thái</option>
+            <option value="SAP_XEM" selected="@(status == "SAP_XEM")">Sắp xem</option>
+            <option value="DA_DUNG" selected="@(status == "DA_DUNG")">Đã sử dụng</option>
+            <option value="DA_HUY" selected="@(status == "DA_HUY")">Đã hủy</option>
+            <option value="CHO_THANH_TOAN" selected="@(status == "CHO_THANH_TOAN")">Chờ thanh toán</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary">Lọc &amp; Tìm kiếm</button>
+        <a asp-action="Index" class="btn btn-outline">Đặt lại</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Mã vé</th>
+                    <th>Khách hàng</th>
+                    <th>Phim &amp; Suất chiếu</th>
+                    <th>Ghế</th>
+                    <th>Tổng tiền</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" style="text-align:center;color:var(--cine-muted);padding:24px;">
+                            Chưa có đơn vé nào khớp điều kiện tìm kiếm.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var t in Model)
+                    {
+                        var badge = GetStatusBadge(t.TrangThaiVe);
+                        <tr>
+                            <td>
+                                <div style="font-weight:700;"><code>#@t.MaVeCode</code></div>
+                                @if (t.IsGroupTicket)
+                                {
+                                    <span class="pill pill-primary" style="margin-top:4px;">
+                                        Nhóm: @(t.TenPhongXemChung ?? "CineTogether")
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                <div style="font-weight:600;">@t.HoTenKhach</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">@t.EmailKhach</div>
+                            </td>
+                            <td>
+                                <div style="font-weight:700;">@t.TenPhim</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">
+                                    @t.TenRap - @t.TenPhong • @t.NgayChieu.ToString("dd/MM/yyyy") @t.GioBatDau.ToString("HH:mm")
+                                </div>
+                            </td>
+                            <td>
+                                <span style="font-weight:600;">
+                                    @(t.DanhSachGhe.Count > 0 ? string.Join(", ", t.DanhSachGhe) : "-")
+                                </span>
+                            </td>
+                            <td>
+                                <div style="font-weight:700;color:var(--cine-primary);">@t.TongThanhToan.ToString("N0") đ</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">@(t.PhuongThucThanhToan ?? "-")</div>
+                            </td>
+                            <td>
+                                <span class="pill @badge.css">@badge.text</span>
+                            </td>
+                            <td style="text-align:right;">
+                                <a asp-action="Detail" asp-route-id="@t.MaDonDatVe" class="btn btn-outline">
+                                    Chi tiết
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

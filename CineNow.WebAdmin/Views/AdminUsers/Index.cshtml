@@ -1,0 +1,113 @@
+﻿@model List<AdminUserListItemDto>
+@{
+    ViewData["Title"] = "Quản lý Người dùng & Hồ sơ";
+    var search = ViewBag.Search as string ?? "";
+    var role = ViewBag.Role as string ?? "";
+    var active = ViewBag.Active as string ?? "";
+    var apiError = ViewBag.ApiError as string;
+}
+
+@if (!string.IsNullOrWhiteSpace(apiError))
+{
+    <div class="alert alert-danger">@apiError</div>
+}
+
+<div class="card">
+    <div class="card-header-row">
+        <h2 class="card-title">Danh sách người dùng (@Model.Count)</h2>
+    </div>
+
+    <form method="get" asp-action="Index" class="filter-bar">
+        <input type="text" name="search" value="@search" class="input" style="min-width:260px;"
+               placeholder="Tìm theo tên, email, mã định danh, MSSV..." />
+
+        <select name="role" class="select">
+            <option value="">Tất cả vai trò</option>
+            <option value="CUSTOMER" selected="@(role == "CUSTOMER")">Khách hàng (CUSTOMER)</option>
+            <option value="ADMIN" selected="@(role == "ADMIN")">Quản trị viên (ADMIN)</option>
+        </select>
+
+        <select name="active" class="select">
+            <option value="">Tất cả trạng thái</option>
+            <option value="true" selected="@(active == "true")">Đang hoạt động</option>
+            <option value="false" selected="@(active == "false")">Đã khóa</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary">Lọc &amp; Tìm kiếm</button>
+        <a asp-action="Index" class="btn btn-outline">Đặt lại</a>
+    </form>
+
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Mã ĐD</th>
+                    <th>Họ tên &amp; Email</th>
+                    <th>SĐT / MSSV</th>
+                    <th>Vai trò</th>
+                    <th>Hạng &amp; Điểm</th>
+                    <th>Trạng thái</th>
+                    <th style="text-align:right;">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" style="text-align:center;color:var(--cine-muted);padding:24px;">
+                            Không tìm thấy người dùng phù hợp.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var u in Model)
+                    {
+                        <tr>
+                            <td><code>@u.MaDinhDanh</code></td>
+                            <td>
+                                <div style="font-weight:700;">@u.HoTen</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">@u.Email</div>
+                            </td>
+                            <td>
+                                <div>@u.SoDienThoai</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">
+                                    @(string.IsNullOrWhiteSpace(u.Mssv) ? "Chưa có MSSV" : $"MSSV: {u.Mssv}")
+                                </div>
+                            </td>
+                            <td>
+                                <span class="pill @(u.VaiTro == "ADMIN" ? "pill-primary" : "pill-muted")">
+                                    @u.VaiTro
+                                </span>
+                            </td>
+                            <td>
+                                <div style="font-weight:600;">@u.TenHang (@u.DiemCinePoint điểm)</div>
+                                <div style="font-size:12px;color:var(--cine-muted);">
+                                    Chi tiêu: @u.TongChiTieu.ToString("N0") đ
+                                </div>
+                            </td>
+                            <td>
+                                <span class="pill @(u.TrangThaiHoatDong ? "pill-success" : "pill-danger")">
+                                    @(u.TrangThaiHoatDong ? "Hoạt động" : "Đã khóa")
+                                </span>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                <a asp-action="Detail" asp-route-id="@u.MaNguoiDung" class="btn btn-outline">
+                                    Chi tiết
+                                </a>
+                                <form asp-action="ToggleStatus" method="post" style="display:inline-block;margin-left:4px;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@u.MaNguoiDung" />
+                                    <input type="hidden" name="targetStatus" value="@(!u.TrangThaiHoatDong)" />
+                                    <button type="submit" class="btn @(u.TrangThaiHoatDong ? "btn-danger" : "btn-success")">
+                                        @(u.TrangThaiHoatDong ? "Khóa" : "Mở khóa")
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
