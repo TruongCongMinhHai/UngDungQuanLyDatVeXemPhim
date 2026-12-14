@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using CineNow.WebAPI.Middleware;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.Services;
@@ -75,6 +75,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddScoped<PasswordHasherService>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<HomeService>();
+builder.Services.AddScoped<CineMatchService>();
 
 var app = builder.Build();
 
