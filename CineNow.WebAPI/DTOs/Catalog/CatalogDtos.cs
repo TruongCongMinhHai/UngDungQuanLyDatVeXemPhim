@@ -21,6 +21,8 @@ public class MovieListItemDto
     public int TyLeKhuyenNghi { get; set; }
     public string TrangThaiChieu { get; set; } = string.Empty;
     public List<string> TheLoais { get; set; } = new();
+    public List<string> DinhDangs { get; set; } = new();
+    public bool DaBatNhacNho { get; set; }
 }
 
 public class MovieArtistDto
@@ -31,12 +33,26 @@ public class MovieArtistDto
     public string VaiTro { get; set; } = string.Empty;
 }
 
+public class MovieReviewDto
+{
+    public int MaDanhGia { get; set; }
+    public string TenNguoiDung { get; set; } = string.Empty;
+    public string TenRap { get; set; } = string.Empty;
+    public decimal DiemSo { get; set; }
+    public bool CoKhuyenNghi { get; set; }
+    public string NoiDung { get; set; } = string.Empty;
+    public DateTime NgayDanhGia { get; set; }
+}
+
 public class MovieDetailDto : MovieListItemDto
 {
     public string? MoTaNoiDung { get; set; }
     public string? DuongDanBanner { get; set; }
     public string? DuongDanTrailer { get; set; }
+    public decimal? GiaThapNhat { get; set; }
+    public int TongLuotDanhGia { get; set; }
     public List<MovieArtistDto> NgheSis { get; set; } = new();
+    public List<MovieReviewDto> DanhGias { get; set; } = new();
 }
 
 public class CinemaDto
@@ -81,4 +97,3 @@ public class ShowtimeDto
     public string? GhiChu { get; set; }
     public string TrangThai { get; set; } = string.Empty;
 }
-

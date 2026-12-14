@@ -6,25 +6,35 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.PopupMenu
-import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.chip.ChipGroup
 import com.ute.cinenow.R
 import com.ute.cinenow.adapter.ExploreMovieAdapter
 import com.ute.cinenow.databinding.FragmentExploreBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.HomeApiService
+import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.utils.ReminderStore
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class ExploreFragment : Fragment() {
 
     private var _binding: FragmentExploreBinding? = null
     private val binding get() = _binding!!
 
-    private val allMovies = sampleMovies()
+    private val catalogApi by lazy { ApiClient.service<CatalogApiService>(requireContext()) }
+    private val homeApi by lazy { ApiClient.service<HomeApiService>(requireContext()) }
+    private val tokenManager by lazy { TokenManager(requireContext()) }
+
+    private var allMovies: List<ExploreMovie> = sampleMovies()
     private lateinit var adapter: ExploreMovieAdapter
 
     // Trạng thái bộ lọc hiện tại
@@ -49,32 +59,81 @@ class ExploreFragment : Fragment() {
         setupFilters()
         setupActions()
         applyFilters()
+        loadMoviesFromApi()
     }
 
     private fun setupList() {
         adapter = ExploreMovieAdapter(
             onDetailClick = { movie ->
-                findNavController().navigate(
-                    R.id.movieDetailFragment,
-                    bundleOf(MovieDetailFragment.ARG_MOVIE_TITLE to movie.title)
-                )
+                val args = Bundle().apply {
+                    putInt(MovieDetailFragment.ARG_MOVIE_ID, movie.movieId)
+                    putString(MovieDetailFragment.ARG_MOVIE_TITLE, movie.title)
+                }
+                findNavController().navigate(R.id.movieDetailFragment, args)
             },
             onBookClick = { findNavController().navigate(R.id.showtimeFragment) },
             onReminderChanged = { movie, isOn ->
+                syncReminderWithApi(movie.movieId, isOn)
                 showCineMessage(
                     message = if (isOn) "Đã bật nhắc nhở" else "Đã tắt nhắc nhở",
                     subtitle = movie.title,
                     actionLabel = "HOÀN TÁC",
                     onAction = {
-                        // Khôi phục đúng trạng thái trước đó của phim này
                         ReminderStore.set(movie.title, !isOn)
                         adapter.refresh(movie.title)
+                        syncReminderWithApi(movie.movieId, !isOn)
                     }
                 )
             }
         )
         binding.rvMovies.layoutManager = GridLayoutManager(requireContext(), 2)
         binding.rvMovies.adapter = adapter
+    }
+
+    private fun loadMoviesFromApi() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val response = catalogApi.getMovies()
+                if (!isAdded || _binding == null) return@launch
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true && !body.data.isNullOrEmpty()) {
+                    allMovies = body.data
+                        .filter { it.trangThaiChieu != "NGUNG_CHIEU" }
+                        .map { dto ->
+                            if (dto.trangThaiChieu == "SAP_CHIEU") {
+                                ReminderStore.set(dto.tenPhim, dto.daBatNhacNho)
+                            }
+                            ExploreMovie(
+                                title = dto.tenPhim,
+                                genres = dto.theLoais.ifEmpty { listOf("Đang cập nhật") },
+                                durationMin = dto.thoiLuongPhut,
+                                rating = dto.diemDanhGiaTB,
+                                ageRating = dto.phanLoaiTuoi,
+                                formats = dto.dinhDangs.ifEmpty { listOf("2D") },
+                                status = if (dto.trangThaiChieu == "SAP_CHIEU") MovieStatus.SOON else MovieStatus.NOW,
+                                posterRes = resolveHomePosterRes(dto.tenPhim, dto.duongDanPoster),
+                                movieId = dto.maPhim
+                            )
+                        }
+                    applyFilters()
+                }
+            } catch (_: Exception) {
+                // Giữ dữ liệu mẫu cục bộ nếu API chưa chạy
+            }
+        }
+    }
+
+    private fun syncReminderWithApi(movieId: Int, turnOn: Boolean) {
+        if (movieId <= 0 || !tokenManager.isLoggedIn()) return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                if (turnOn) homeApi.enableReminder(movieId) else homeApi.disableReminder(movieId)
+            } catch (_: Exception) {
+                // Giữ trạng thái trong ReminderStore nếu lỗi mạng
+            }
+        }
     }
 
     private fun setupFilters() {
@@ -107,14 +166,11 @@ class ExploreFragment : Fragment() {
     }
 
     private fun setupActions() {
-
-        // Nút trong ô tìm kiếm: ẩn/hiện cả khung Bộ lọc
         binding.btnFilterToggle.setOnClickListener {
             binding.cardFilter.visibility =
                 if (binding.cardFilter.isVisible) View.GONE else View.VISIBLE
         }
 
-        // "Thu gọn": chỉ thu phần chip, giữ lại tiêu đề khung
         binding.btnCollapse.setOnClickListener {
             val expanded = binding.layoutFilterBody.isVisible
             binding.layoutFilterBody.visibility = if (expanded) View.GONE else View.VISIBLE
@@ -123,7 +179,6 @@ class ExploreFragment : Fragment() {
 
         binding.btnSort.setOnClickListener { showSortMenu() }
 
-        // Đổi giữa lưới 2 cột và 1 cột
         binding.btnLayout.setOnClickListener {
             val manager = binding.rvMovies.layoutManager as GridLayoutManager
             manager.spanCount = if (manager.spanCount == 2) 1 else 2
@@ -137,14 +192,13 @@ class ExploreFragment : Fragment() {
         menu.menu.add(0, 2, 2, "Tên A - Z")
         menu.menu.add(0, 3, 3, "Thời lượng dài nhất")
         menu.setOnMenuItemClickListener {
-            sortMode = SortMode.values()[it.itemId]
+            sortMode = SortMode.entries[it.itemId]
             applyFilters()
             true
         }
         menu.show()
     }
 
-    // Lọc dữ liệu mẫu theo mọi điều kiện rồi đưa vào danh sách
     private fun applyFilters() {
         val query = binding.etSearch.text.toString().trim().lowercase()
 
@@ -152,12 +206,14 @@ class ExploreFragment : Fragment() {
             val statusOk = when (statusFilter) {
                 "NOW" -> movie.status == MovieStatus.NOW
                 "SOON" -> movie.status == MovieStatus.SOON
-                "IMAX" -> "IMAX" in movie.formats
+                "IMAX" -> movie.formats.any { it.contains("IMAX", ignoreCase = true) }
                 else -> true
             }
-            val genreOk = genreFilter.isEmpty() || genreFilter in movie.genres
+            val genreOk = genreFilter.isEmpty() ||
+                    movie.genres.any { it.contains(genreFilter, ignoreCase = true) }
             val ratingOk = movie.rating >= minRating
-            val formatOk = formatFilter.isEmpty() || formatFilter in movie.formats
+            val formatOk = formatFilter.isEmpty() ||
+                    movie.formats.any { it.contains(formatFilter, ignoreCase = true) }
             val queryOk = query.isEmpty() ||
                     movie.title.lowercase().contains(query) ||
                     movie.genres.any { it.lowercase().contains(query) }
@@ -183,17 +239,15 @@ class ExploreFragment : Fragment() {
         binding.tvResultCount.text = "(${result.size} phim)"
         binding.tvFooter.text =
             if (result.isEmpty()) "Không tìm thấy phim phù hợp"
-            else "Đã hiển thị tất cả suất chiếu hôm nay"
+            else "Đã hiển thị tất cả phim phù hợp"
     }
 
-    // Lấy nội dung android:tag của chip đang chọn trong nhóm
     private fun ChipGroup.selectedTag(): String? {
         val id = checkedChipId
         return if (id == View.NO_ID) null else findViewById<View>(id)?.tag as? String
     }
 
-    // ---------- Dữ liệu giả lập ----------
-    // Ảnh poster: bỏ file vào res/drawable rồi gọi R.drawable.<tên file không có đuôi>
+    // ---------- Dữ liệu giả lập (fallback khi chưa có API) ----------
     private fun sampleMovies() = listOf(
         ExploreMovie(
             "Dune: Hành Tinh Cát", listOf("Khoa học viễn tưởng", "Phiêu lưu"),
@@ -225,7 +279,6 @@ class ExploreFragment : Fragment() {
             120, 8.4, "T13", listOf("2D", "3D", "IMAX"), MovieStatus.NOW,
             R.drawable.poster_tham_hiem_vu_tru
         ),
-        // 2 phim sắp chiếu (cùng với Trang chủ), xóa 2 dòng này nếu muốn danh sách chỉ có 6 phim
         ExploreMovie(
             "Deadpool & Wolverine", listOf("Hành động", "Hài"),
             128, 8.0, "T18", listOf("2D", "IMAX"), MovieStatus.SOON,
