@@ -12,11 +12,13 @@ import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentMatchedPeopleBinding
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class MatchedPeopleFragment : Fragment() {
 
@@ -51,9 +53,17 @@ class MatchedPeopleFragment : Fragment() {
         }
     }
 
+    private var sortByHighestMatch: Boolean = false
+
     override fun onResume() {
         super.onResume()
-        refreshAllAddButtons()
+        refreshAllMemberCards()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
+                refreshAllMemberCards()
+            }
+        }
     }
 
     private fun setupHeader() {
@@ -65,7 +75,18 @@ class MatchedPeopleFragment : Fragment() {
         }
     }
 
-    private fun refreshAllAddButtons() {
+    private fun refreshAllMemberCards() {
+        val matchBadges = listOf(
+            binding.tvMatchPercent1 to memberData[0],
+            binding.tvMatchPercent2 to memberData[1],
+            binding.tvMatchPercent3 to memberData[2],
+            binding.tvMatchPercent4 to memberData[3]
+        )
+        for ((badge, name) in matchBadges) {
+            val user = CineConnectStateManager.getUser(name)
+            badge.text = "Khớp gu: ${user.matchPercent}%"
+        }
+
         val addButtons = listOf(
             binding.btnAddFriend1 to memberData[0],
             binding.btnAddFriend2 to memberData[1],
@@ -73,21 +94,34 @@ class MatchedPeopleFragment : Fragment() {
             binding.btnAddFriend4 to memberData[3]
         )
         for ((btn, name) in addButtons) {
-            val isFriend = CineConnectStateManager.isFriend(name)
-            val isSent = CineConnectStateManager.isRequestSent(name)
-
             when {
-                isFriend -> {
+                CineConnectStateManager.isFriend(name) -> {
                     btn.text = "Nhắn tin"
+                    btn.setIconResource(R.drawable.ic_auth_mail_filled)
                     btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#10B981"))
+                    btn.isEnabled = true
+                    btn.alpha = 1f
                 }
-                isSent -> {
+                CineConnectStateManager.isRequestReceived(name) -> {
+                    btn.text = "Chấp nhận lời mời"
+                    btn.icon = null
+                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#0284C7"))
+                    btn.isEnabled = true
+                    btn.alpha = 1f
+                }
+                CineConnectStateManager.isRequestSent(name) -> {
                     btn.text = "Đã gửi lời mời"
+                    btn.icon = null
                     btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#94A3B8"))
+                    btn.isEnabled = false
+                    btn.alpha = 0.9f
                 }
                 else -> {
                     btn.text = "Kết bạn"
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5850EC"))
+                    btn.setIconResource(R.drawable.ic_home_people)
+                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
+                    btn.isEnabled = true
+                    btn.alpha = 1f
                 }
             }
         }
@@ -95,14 +129,14 @@ class MatchedPeopleFragment : Fragment() {
 
     private fun setupSearchAndFilter() {
         val memberCards: List<Pair<View, String>> = listOf(
-            Pair(binding.cardMember1, "trần bảo long cinenow landmark 81 imax khoa học viễn tưởng 4dx"),
-            Pair(binding.cardMember2, "nguyễn thảo ly cinenow hai bà trưng anime tâm lý ghibli"),
-            Pair(binding.cardMember3, "đặng tuấn kiệt cinenow bitexco q1 hành động phiêu lưu marvel"),
-            Pair(binding.cardMember4, "lê hoàng minh cinenow landmark 81 tâm lý giật gân nolan")
+            Pair(binding.cardMember1, "trần bảo long cinenow landmark 81 tp.hcm imax khoa học viễn tưởng 4dx"),
+            Pair(binding.cardMember2, "nguyễn thảo ly cinenow hai bà trưng tp.hcm anime tâm lý ghibli"),
+            Pair(binding.cardMember3, "đặng tuấn kiệt cinenow bitexco q1 tp.hcm hành động phiêu lưu marvel"),
+            Pair(binding.cardMember4, "lê hoàng minh cinenow landmark 81 tp.hcm tâm lý giật gân nolan")
         )
 
-        // Hiển thị ban đầu đúng số lượng thành viên thực tế (4 thành viên)
-        binding.tvFoundCount.text = "Tìm thấy ${memberCards.size} thành viên"
+        // Hiển thị ban đầu đúng số lượng người thực tế
+        binding.tvFoundCount.text = "Tìm thấy ${memberCards.size} người"
 
         binding.etSearchPeople.doAfterTextChanged { editable ->
             val keyword = editable?.toString()?.trim()?.lowercase().orEmpty()
@@ -118,13 +152,47 @@ class MatchedPeopleFragment : Fragment() {
 
             // Đếm động chính xác theo số thẻ hiển thị
             binding.tvFoundCount.text = when {
-                visibleCount == 0 -> "Không tìm thấy thành viên phù hợp"
-                else -> "Tìm thấy $visibleCount thành viên"
+                visibleCount == 0 -> "Không tìm thấy người phù hợp"
+                else -> "Tìm thấy $visibleCount người"
+            }
+        }
+
+        binding.tvSortBy.setOnClickListener {
+            sortByHighestMatch = !sortByHighestMatch
+            binding.tvSortBy.text = if (sortByHighestMatch) {
+                "Sắp xếp: Khớp gu cao nhất"
+            } else {
+                "Sắp xếp: Mới nhất"
+            }
+            val parent = binding.cardMember1.parent as? ViewGroup ?: return@setOnClickListener
+            val baseIndex = listOf(
+                binding.cardMember1,
+                binding.cardMember2,
+                binding.cardMember3,
+                binding.cardMember4
+            ).minOf { parent.indexOfChild(it) }.coerceAtLeast(0)
+
+            val cardsWithName = listOf(
+                binding.cardMember1 to memberData[0],
+                binding.cardMember2 to memberData[1],
+                binding.cardMember3 to memberData[2],
+                binding.cardMember4 to memberData[3]
+            )
+            val ordered = if (sortByHighestMatch) {
+                cardsWithName.sortedByDescending { CineConnectStateManager.getUser(it.second).matchPercent }
+            } else {
+                cardsWithName
+            }
+            for ((card, _) in cardsWithName) {
+                parent.removeView(card)
+            }
+            for ((offset, pair) in ordered.withIndex()) {
+                parent.addView(pair.first, baseIndex + offset)
             }
         }
 
         binding.btnFilterPeople.setOnClickListener {
-            showCineMessage("Bộ lọc", subtitle = "Đang lọc thành viên phù hợp tại khu vực TP.HCM")
+            showCineMessage("Bộ lọc", subtitle = "Đang lọc người có cùng sở thích tại khu vực TP.HCM")
         }
 
         // Đồng bộ màu nền và màu chữ cho Chip để luôn dễ đọc
@@ -150,7 +218,7 @@ class MatchedPeopleFragment : Fragment() {
         binding.chipAll.setOnClickListener {
             highlightChip(binding.chipAll)
             binding.etSearchPeople.setText("")
-            showCineMessage("Hiển thị tất cả thành viên phù hợp")
+            showCineMessage("Hiển thị tất cả người phù hợp")
         }
 
         binding.chipArea.setOnClickListener {
@@ -191,30 +259,41 @@ class MatchedPeopleFragment : Fragment() {
 
         for ((btnAdd, memberName) in addButtons) {
             btnAdd.setOnClickListener {
-                if (CineConnectStateManager.isFriend(memberName)) {
-                    // Đã là bạn bè -> Mở chat
-                    findNavController().navigate(
-                        R.id.chatFragment,
-                        bundleOf("friend_name" to memberName)
-                    )
-                } else if (!CineConnectStateManager.isRequestSent(memberName)) {
-                    // Chưa gửi -> Gửi lời mời
-                    CineConnectStateManager.sendFriendRequest(memberName)
-                    refreshAllAddButtons()
-                    showCineMessage(
-                        message = "Đã gửi lời mời kết bạn tới $memberName",
-                        actionLabel = "HOÀN TÁC",
-                        onAction = {
-                            CineConnectStateManager.cancelFriendRequest(memberName)
-                            refreshAllAddButtons()
-                            showCineMessage("Đã hủy lời mời kết bạn tới $memberName")
+                when {
+                    CineConnectStateManager.isFriend(memberName) -> {
+                        // Đã là bạn bè -> Mở cuộc trò chuyện
+                        findNavController().navigate(
+                            R.id.chatFragment,
+                            bundleOf("friend_name" to memberName)
+                        )
+                    }
+                    CineConnectStateManager.isRequestReceived(memberName) -> {
+                        // Có lời mời từ đối phương -> Chấp nhận lời mời
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val ctx = context ?: return@launch
+                            CineConnectStateManager.acceptFriendRequestSync(ctx, memberName)
+                            if (isAdded && _binding != null) {
+                                refreshAllMemberCards()
+                                showCineMessage("Đã chấp nhận lời mời kết bạn từ $memberName")
+                            }
                         }
-                    )
-                } else {
-                    // Bấm vào nút "Đã gửi lời mời" -> Hủy lời mời
-                    CineConnectStateManager.cancelFriendRequest(memberName)
-                    refreshAllAddButtons()
-                    showCineMessage("Đã hủy lời mời kết bạn tới $memberName")
+                    }
+                    CineConnectStateManager.isRequestSent(memberName) -> {
+                        // Đã gửi lời mời -> Không cho gửi lặp lại
+                        showCineMessage("Bạn đã gửi lời mời kết bạn tới $memberName")
+                    }
+                    else -> {
+                        // Chưa kết bạn -> Gửi lời mời và khóa nút ngay để tránh gửi lặp
+                        btnAdd.isEnabled = false
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val ctx = context ?: return@launch
+                            CineConnectStateManager.sendFriendRequestSync(ctx, memberName)
+                            if (isAdded && _binding != null) {
+                                refreshAllMemberCards()
+                                showCineMessage("Đã gửi lời mời kết bạn tới $memberName")
+                            }
+                        }
+                    }
                 }
             }
         }
