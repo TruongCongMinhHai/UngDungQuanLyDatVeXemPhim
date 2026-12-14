@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +23,11 @@ public class GlobalExceptionMiddleware
         try
         {
             await _next(context);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            _logger.LogInformation("Client da huy ket noi truoc khi request hoan tat.");
+            context.Response.StatusCode = 499;
         }
         catch (DbUpdateException ex) when (IsSqlUniqueViolation(ex))
         {

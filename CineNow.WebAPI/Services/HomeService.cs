@@ -72,6 +72,7 @@ public class HomeService
 
         var nowShowing = await _db.Phims
             .AsNoTracking()
+            .AsSplitQuery()
             .Where(p => p.TrangThaiChieu == "DANG_CHIEU")
             .Select(p => new
             {

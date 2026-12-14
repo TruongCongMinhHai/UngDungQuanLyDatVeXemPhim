@@ -1,25 +1,97 @@
+@inject CineNow.WebAdmin.Services.WebApiClient ApiClient
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var isLoggedIn = ApiClient.IsAuthenticated();
+}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - CineNow WebAdmin</title>
+    <title>@ViewData["Title"] - CineNow Admin</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body>
-    <header class="topbar">
-        <div class="container topbar-inner">
-            <a class="brand" asp-controller="Home" asp-action="Index">CineNow WebAdmin</a>
-            <nav style="display:flex;gap:16px;align-items:center;font-size:0.92rem;">
-                <a asp-controller="Home" asp-action="Index" style="color:#e5e7eb;text-decoration:none;">Tổng quan</a>
-                <a asp-controller="Bookings" asp-action="Index" style="color:#e5e7eb;text-decoration:none;font-weight:600;">Đơn đặt vé</a>
-                <a asp-controller="Bookings" asp-action="SeatMap" style="color:#e5e7eb;text-decoration:none;font-weight:600;">Sơ đồ ghế</a>
-            </nav>
-            <span class="subtitle">Nhóm StarBuck • ASP.NET Core MVC</span>
-        </div>
-    </header>
-    <main class="container main-content">
+    @if (!isLoggedIn)
+    {
         @RenderBody()
-    </main>
+    }
+    else
+    {
+        <div class="admin-shell">
+            <aside class="sidebar">
+                <div class="sidebar-brand">
+                    <div class="brand-logo">CN</div>
+                    <div>
+                        <div class="brand-title">CineNow Admin</div>
+                        <div class="brand-sub">Cổng quản trị hệ thống</div>
+                    </div>
+                </div>
+
+                <div class="nav-section-label">Tổng quan</div>
+                <a class="nav-link-item @(currentController == "Home" ? "active" : "")"
+                   asp-controller="Home" asp-action="Index">
+                    Dashboard &amp; Trạng thái API
+                </a>
+
+                <div class="nav-section-label">Quản trị nghiệp vụ</div>
+                <a class="nav-link-item @(currentController == "Bookings" && ViewContext.RouteData.Values["action"]?.ToString() != "SeatMap" ? "active" : "")"
+                   asp-controller="Bookings" asp-action="Index">
+                    Đơn đặt vé (Booking)
+                </a>
+                <a class="nav-link-item @(currentController == "Bookings" && ViewContext.RouteData.Values["action"]?.ToString() == "SeatMap" ? "active" : "")"
+                   asp-controller="Bookings" asp-action="SeatMap">
+                    Sơ đồ ghế theo suất
+                </a>
+                <a class="nav-link-item @(currentController == "AdminUsers" ? "active" : "")"
+                   asp-controller="AdminUsers" asp-action="Index">
+                    Người dùng &amp; Hồ sơ
+                </a>
+                <a class="nav-link-item @(currentController == "AdminTickets" ? "active" : "")"
+                   asp-controller="AdminTickets" asp-action="Index">
+                    Vé &amp; Lịch sử đặt vé
+                </a>
+                <a class="nav-link-item @(currentController == "AdminNotifications" ? "active" : "")"
+                   asp-controller="AdminNotifications" asp-action="Index">
+                    Thông báo hệ thống
+                </a>
+                <a class="nav-link-item @(currentController == "AdminRooms" ? "active" : "")"
+                   asp-controller="AdminRooms" asp-action="Index">
+                    Phòng CineTogether
+                </a>
+
+                <div class="sidebar-footer">
+                    <div class="admin-user-box">
+                        <div class="admin-user-name">@ApiClient.CurrentAdminName</div>
+                        <div class="admin-user-email">@ApiClient.CurrentAdminEmail</div>
+                    </div>
+                    <form asp-controller="Account" asp-action="Logout" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-logout">Đăng xuất</button>
+                    </form>
+                </div>
+            </aside>
+
+            <div class="workspace">
+                <header class="topbar">
+                    <h1 class="topbar-title">@(ViewData["Title"] ?? "Bảng điều khiển")</h1>
+                    <span class="topbar-badge">RESTful API • Role: ADMIN</span>
+                </header>
+
+                <main class="content-area">
+                    @if (TempData["SuccessMessage"] is string okMsg)
+                    {
+                        <div class="alert alert-success">@okMsg</div>
+                    }
+                    @if (TempData["ErrorMessage"] is string errMsg)
+                    {
+                        <div class="alert alert-danger">@errMsg</div>
+                    }
+                    @RenderBody()
+                </main>
+            </div>
+        </div>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

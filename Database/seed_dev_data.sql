@@ -313,3 +313,86 @@ IF NOT EXISTS (SELECT 1 FROM ThongBao WHERE maNguoiDung_no = @uChinh AND tieuDe 
 
 PRINT N'Seed dữ liệu mẫu CineMatchDB thành công!';
 GO
+/* ============================================================================
+   BO SUNG NGHE SI (DIEN VIEN / DAO DIEN) & DANH GIA PHIM MAU CHO 5 PHIM SEED
+   ============================================================================ */
+DECLARE @pDune     INT = (SELECT TOP 1 maPhim FROM Phim WHERE tenPhim = N'Dune: Hành Tinh Cát - Phần Hai');
+DECLARE @pLatMat   INT = (SELECT TOP 1 maPhim FROM Phim WHERE tenPhim = N'Lật Mặt 8: Vòng Tay Nắng');
+DECLARE @pDeadpool INT = (SELECT TOP 1 maPhim FROM Phim WHERE tenPhim = N'Deadpool & Wolverine');
+DECLARE @pInside   INT = (SELECT TOP 1 maPhim FROM Phim WHERE tenPhim = N'Những Mảnh Ghép Cảm Xúc 2');
+DECLARE @pAvatar   INT = (SELECT TOP 1 maPhim FROM Phim WHERE tenPhim = N'Avatar: Lửa Và Tro Tàn');
+
+-- 1. Them danh sach NgheSi (ten khop 100% voi anh cast_*.jpg / .png trong res/drawable)
+DECLARE @Artists TABLE (hoTen NVARCHAR(100));
+INSERT INTO @Artists (hoTen) VALUES
+    (N'Denis Villeneuve'), (N'Timothée Chalamet'), (N'Zendaya'), (N'Rebecca Ferguson'),
+    (N'Shawn Levy'), (N'Ryan Reynolds'), (N'Hugh Jackman'), (N'Emma Corrin'),
+    (N'Kelsey Mann'), (N'Amy Poehler'), (N'Maya Hawke'), (N'Phyllis Smith'),
+    (N'Lý Hải'),
+    (N'James Cameron'), (N'Sam Worthington'), (N'Zoe Saldana');
+
+INSERT INTO NgheSi (hoTen)
+SELECT a.hoTen
+FROM @Artists a
+WHERE NOT EXISTS (SELECT 1 FROM NgheSi n WHERE n.hoTen = a.hoTen);
+
+-- 2. Gan NgheSi vao tung Phim (PhimNgheSi)
+DECLARE @CastMap TABLE (maPhim INT, hoTen NVARCHAR(100), vaiTro NVARCHAR(100));
+INSERT INTO @CastMap (maPhim, hoTen, vaiTro) VALUES
+    -- Dune (4 nguoi - da co du 4 anh)
+    (@pDune, N'Denis Villeneuve',  N'Đạo diễn'),
+    (@pDune, N'Timothée Chalamet', N'Paul Atreides'),
+    (@pDune, N'Zendaya',           N'Chani'),
+    (@pDune, N'Rebecca Ferguson',  N'Lady Jessica'),
+    -- Deadpool & Wolverine (4 nguoi - da co du 4 anh)
+    (@pDeadpool, N'Shawn Levy',    N'Đạo diễn'),
+    (@pDeadpool, N'Ryan Reynolds', N'Deadpool'),
+    (@pDeadpool, N'Hugh Jackman',  N'Wolverine'),
+    (@pDeadpool, N'Emma Corrin',   N'Cassandra Nova'),
+    -- Nhung Manh Ghep Cam Xuc 2 (4 nguoi - da co du 4 anh)
+    (@pInside, N'Kelsey Mann',     N'Đạo diễn'),
+    (@pInside, N'Amy Poehler',     N'Joy'),
+    (@pInside, N'Maya Hawke',      N'Anxiety'),
+    (@pInside, N'Phyllis Smith',   N'Sadness'),
+    -- Lat Mat 8 (da co anh cast_ly_hai.png)
+    (@pLatMat, N'Lý Hải',          N'Đạo diễn'),
+    -- Avatar 3 (hien chu viet tat, hoac them anh cast_*.png neu muon)
+    (@pAvatar, N'James Cameron',   N'Đạo diễn'),
+    (@pAvatar, N'Sam Worthington', N'Jake Sully'),
+    (@pAvatar, N'Zoe Saldana',     N'Neytiri');
+
+INSERT INTO PhimNgheSi (maPhim_no, maNgheSi_no, vaiTro)
+SELECT c.maPhim, n.maNgheSi, c.vaiTro
+FROM @CastMap c
+INNER JOIN NgheSi n ON n.hoTen = c.hoTen
+WHERE c.maPhim IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM PhimNgheSi pn
+      WHERE pn.maPhim_no = c.maPhim AND pn.maNgheSi_no = n.maNgheSi
+  );
+
+-- 3. Them danh gia mau (DanhGiaPhim) de man Chi tiet phim hien binh luan that tu SQL
+DECLARE @uHai    INT = (SELECT TOP 1 maNguoiDung FROM NguoiDung WHERE email = 'hai.dev@cinenow.vn');
+DECLARE @uNguyen INT = (SELECT TOP 1 maNguoiDung FROM NguoiDung WHERE email = 'nguyen.dev@cinenow.vn');
+DECLARE @uChinh  INT = (SELECT TOP 1 maNguoiDung FROM NguoiDung WHERE email = 'chinh.dev@cinenow.vn');
+DECLARE @rapQ1   INT = (SELECT TOP 1 maRapChieu FROM RapChieu WHERE tenRap = N'CineNow Quận 1 - Bitexco');
+DECLARE @rapTD   INT = (SELECT TOP 1 maRapChieu FROM RapChieu WHERE tenRap = N'CineNow Thủ Đức - Gigamall');
+
+IF @pDune IS NOT NULL AND @uHai IS NOT NULL AND NOT EXISTS (SELECT 1 FROM DanhGiaPhim WHERE maPhim_no = @pDune AND maNguoiDung_no = @uHai)
+    INSERT INTO DanhGiaPhim (maPhim_no, maNguoiDung_no, maRapChieu_no, diemSo, coKhuyenNghi, noiDung)
+    VALUES (@pDune, @uHai, @rapTD, 9.5, 1, N'Âm thanh và hình ảnh IMAX cực kỳ mãn nhãn, rất đáng xem tại rạp!');
+
+IF @pDune IS NOT NULL AND @uNguyen IS NOT NULL AND NOT EXISTS (SELECT 1 FROM DanhGiaPhim WHERE maPhim_no = @pDune AND maNguoiDung_no = @uNguyen)
+    INSERT INTO DanhGiaPhim (maPhim_no, maNguoiDung_no, maRapChieu_no, diemSo, coKhuyenNghi, noiDung)
+    VALUES (@pDune, @uNguyen, @rapQ1, 9.0, 1, N'Nhịp phim nửa sau cuốn hút, diễn xuất của dàn cast rất tốt.');
+
+IF @pDeadpool IS NOT NULL AND @uChinh IS NOT NULL AND NOT EXISTS (SELECT 1 FROM DanhGiaPhim WHERE maPhim_no = @pDeadpool AND maNguoiDung_no = @uChinh)
+    INSERT INTO DanhGiaPhim (maPhim_no, maNguoiDung_no, maRapChieu_no, diemSo, coKhuyenNghi, noiDung)
+    VALUES (@pDeadpool, @uChinh, @rapQ1, 8.8, 1, N'Hành động mãn nhãn và cực kỳ hài hước, đi xem cùng nhóm bạn rất vui.');
+
+IF @pLatMat IS NOT NULL AND @uHai IS NOT NULL AND NOT EXISTS (SELECT 1 FROM DanhGiaPhim WHERE maPhim_no = @pLatMat AND maNguoiDung_no = @uHai)
+    INSERT INTO DanhGiaPhim (maPhim_no, maNguoiDung_no, maRapChieu_no, diemSo, coKhuyenNghi, noiDung)
+    VALUES (@pLatMat, @uHai, @rapQ1, 8.5, 1, N'Câu chuyện gia đình nhiều cảm xúc, phù hợp xem cùng người thân.');
+
+PRINT N'Đã bổ sung đầy đủ nghệ sĩ và đánh giá phim mẫu!';
+GO

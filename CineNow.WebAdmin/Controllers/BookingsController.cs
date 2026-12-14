@@ -11,10 +11,10 @@ namespace CineNow.WebAdmin.Controllers;
 /// </summary>
 public class BookingsController : Controller
 {
-    public const string SessionAccessTokenKey = "CineNow.Admin.AccessToken";
-    public const string SessionUserNameKey = "CineNow.Admin.UserName";
-    public const string SessionUserEmailKey = "CineNow.Admin.UserEmail";
-    public const string SessionUserRoleKey = "CineNow.Admin.UserRole";
+    public const string SessionAccessTokenKey = "AdminJwtToken";
+    public const string SessionUserNameKey = "AdminFullName";
+    public const string SessionUserEmailKey = "AdminEmail";
+    public const string SessionUserRoleKey = "AdminRole";
 
     private readonly BookingAdminApiClient _apiClient;
 

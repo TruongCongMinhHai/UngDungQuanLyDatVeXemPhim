@@ -3,16 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace CineNow.WebAdmin.Models;
 
 // ============================================================================
-// Wrapper chuẩn tương ứng ApiResponse<T> của CineNow.WebAPI
+// Kết quả gọi API (sử dụng chung ApiEnvelope<T> trong AdminViewModels.cs)
 // ============================================================================
-
-public class ApiEnvelope<T>
-{
-    public bool Success { get; set; }
-    public string Message { get; set; } = string.Empty;
-    public T? Data { get; set; }
-    public object? Errors { get; set; }
-}
 
 public class ApiCallResult<T>
 {
