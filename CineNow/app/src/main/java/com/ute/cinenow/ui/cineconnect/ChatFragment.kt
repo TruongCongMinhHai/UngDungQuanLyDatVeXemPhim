@@ -63,6 +63,12 @@ class ChatFragment : Fragment() {
         syncLiveConversation()
     }
 
+    override fun onResume() {
+        super.onResume()
+        renderChatHistory()
+        syncLiveConversation()
+    }
+
     private fun syncLiveConversation() {
         val ctx = context ?: return
         viewLifecycleOwner.lifecycleScope.launch {
@@ -175,6 +181,21 @@ class ChatFragment : Fragment() {
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
         }
+        val showtimeDetail = listOfNotNull(msg.movieShowtime, msg.movieCinema)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" • ")
+        val showtimeTv = if (showtimeDetail.isNotEmpty()) {
+            TextView(requireContext()).apply {
+                text = "Suất chiếu: $showtimeDetail"
+                setTextColor("#0F172A".toColorInt())
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, (4 * density).toInt(), 0, 0)
+            }
+        } else {
+            null
+        }
         val body = TextView(requireContext()).apply {
             text = "${msg.senderName} (${msg.time}): ${msg.message}"
             setTextColor("#334155".toColorInt())
@@ -199,10 +220,33 @@ class ChatFragment : Fragment() {
         }
 
         box.addView(title)
+        showtimeTv?.let { box.addView(it) }
         box.addView(body)
         box.addView(statusText)
 
-        if (!msg.isMe && msg.apiMessageId > 0L && (msg.inviteStatus == null || msg.inviteStatus == "CHO_PHAN_HOI")) {
+        // Chỉ cho phép chuyển sang đặt vé sau khi lời mời đã được chấp nhận
+        val btnProceedBooking = MaterialButton(requireContext()).apply {
+            text = "Chọn suất & đặt vé"
+            isAllCaps = false
+            textSize = 11.5f
+            backgroundTintList = ColorStateList.valueOf("#10B981".toColorInt())
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (8 * density).toInt() }
+            visibility = if (msg.inviteStatus == "DA_CHAP_NHAN") View.VISIBLE else View.GONE
+            setOnClickListener {
+                val args = bundleOf(
+                    "arg_movie_title" to (msg.movieTitle ?: "Hành Tinh Cát: Phần 2"),
+                    "arg_movie_id" to (msg.movieId ?: 0)
+                )
+                findNavController().navigate(R.id.showtimeFragment, args)
+            }
+        }
+        box.addView(btnProceedBooking)
+
+        if (!msg.isMe && (msg.inviteStatus == null || msg.inviteStatus == "CHO_PHAN_HOI")) {
             val row = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -231,25 +275,44 @@ class ChatFragment : Fragment() {
 
             btnAccept.setOnClickListener {
                 viewLifecycleOwner.lifecycleScope.launch {
-                    val ok = context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, true) } ?: false
+                    val ok = if (msg.apiMessageId > 0L) {
+                        context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, true) } ?: false
+                    } else {
+                        true
+                    }
                     if (ok && isAdded && _binding != null) {
+                        msg.inviteStatus = "DA_CHAP_NHAN"
                         statusText.text = "Trạng thái: Đã chấp nhận"
                         statusText.setTextColor("#059669".toColorInt())
                         row.visibility = View.GONE
+                        btnProceedBooking.visibility = View.VISIBLE
                         showCineMessage("Đã chấp nhận lời mời xem phim", subtitle = msg.movieTitle)
                     }
                 }
             }
             btnDecline.setOnClickListener {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val ok = context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, false) } ?: false
-                    if (ok && isAdded && _binding != null) {
-                        statusText.text = "Trạng thái: Đã từ chối"
-                        statusText.setTextColor("#DC2626".toColorInt())
-                        row.visibility = View.GONE
-                        showCineMessage("Đã từ chối lời mời xem phim")
+                AlertDialog.Builder(requireContext())
+                    .setTitle("Từ chối lời mời")
+                    .setMessage("Bạn có chắc chắn muốn từ chối lời mời xem phim ${msg.movieTitle ?: ""} từ $friendName?")
+                    .setPositiveButton("Từ chối") { _, _ ->
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val ok = if (msg.apiMessageId > 0L) {
+                                context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, false) } ?: false
+                            } else {
+                                true
+                            }
+                            if (ok && isAdded && _binding != null) {
+                                msg.inviteStatus = "DA_TU_CHOI"
+                                statusText.text = "Trạng thái: Đã từ chối"
+                                statusText.setTextColor("#DC2626".toColorInt())
+                                row.visibility = View.GONE
+                                btnProceedBooking.visibility = View.GONE
+                                showCineMessage("Đã từ chối lời mời xem phim")
+                            }
+                        }
                     }
-                }
+                    .setNegativeButton("Hủy", null)
+                    .show()
             }
 
             row.addView(btnAccept)
@@ -419,17 +482,7 @@ class ChatFragment : Fragment() {
 
     private fun renderChatHistory() {
         val messages = CineConnectStateManager.getMessages(friendName)
-        // Nếu là bạn khác Thảo Vy, ẩn thẻ mời mặc định ban đầu nếu người đó chưa có lời mời
-        val hasInvite = messages.any { it.isMovieInvite }
-        binding.cardMovieInviteInChat.visibility = if (hasInvite || friendName == "Thảo Vy") View.VISIBLE else View.GONE
-
-        // Cập nhật tên trong các tin nhắn mẫu hiển thị
-        for (i in 0 until binding.layoutChatMessages.childCount) {
-            val child = binding.layoutChatMessages.getChildAt(i)
-            if (child is ViewGroup) {
-                // Thay đổi các bubble chat cho khớp với từng friendName
-            }
-        }
+        renderLiveApiMessages(messages)
     }
 
     private fun appendSentMessage(text: String, time: String) {

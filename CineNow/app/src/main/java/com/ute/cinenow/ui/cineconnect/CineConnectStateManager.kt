@@ -42,11 +42,12 @@ object CineConnectStateManager {
         val time: String,
         val isMe: Boolean,
         val isMovieInvite: Boolean = false,
+        val movieId: Int? = null,
         val movieTitle: String? = null,
         val movieShowtime: String? = null,
         val movieCinema: String? = null,
         val apiMessageId: Long = 0L,
-        val inviteStatus: String? = null
+        var inviteStatus: String? = null
     )
 
     var isSyncedWithApi: Boolean = false
@@ -427,6 +428,7 @@ object CineConnectStateManager {
                     time = hhmm,
                     isMe = dto.isMe,
                     isMovieInvite = dto.loaiTinNhan == "MOI_XEM_PHIM",
+                    movieId = dto.maPhim,
                     movieTitle = dto.tenPhim,
                     movieShowtime = dto.thoiGianMoiChieu,
                     apiMessageId = dto.maTinNhan,
@@ -509,7 +511,8 @@ object CineConnectStateManager {
         context: Context,
         userName: String,
         movieId: Int,
-        noiDung: String
+        noiDung: String,
+        thoiGianMoiChieu: String? = null
     ): Boolean {
         val user = allUsers[userName] ?: return false
         if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return false
@@ -519,6 +522,7 @@ object CineConnectStateManager {
                 SendMovieInviteBody(
                     recipientUserId = user.apiUserId,
                     maPhim = movieId,
+                    thoiGianMoiChieu = thoiGianMoiChieu,
                     noiDung = noiDung
                 )
             )
