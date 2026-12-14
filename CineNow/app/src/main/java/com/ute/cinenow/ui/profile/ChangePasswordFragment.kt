@@ -6,10 +6,16 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentChangePasswordBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.ChangePasswordRequest
+import com.ute.cinenow.network.ProfileApiService
+import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 class ChangePasswordFragment : Fragment() {
 
@@ -42,20 +48,13 @@ class ChangePasswordFragment : Fragment() {
         }
     }
 
-    /**
-     * Sự kiện click các nút và kiểm tra mật khẩu
-     */
     private fun setupClickListeners() {
-        // Nút quay lại đã được CineHeader tự động xử lý (findNavController().navigateUp())
-
-        // Nút Hủy
         binding.btnCancelChange.setOnClickListener {
             it.animatePress {
                 findNavController().popBackStack()
             }
         }
 
-        // Nút Cập nhật mật khẩu
         binding.btnUpdatePassword.setOnClickListener {
             it.animatePress {
                 validateAndSubmit()
@@ -96,9 +95,60 @@ class ChangePasswordFragment : Fragment() {
             isValid = false
         }
 
-        if (isValid) {
+        if (!isValid) return
+
+        val tokenManager = TokenManager(requireContext())
+        if (!tokenManager.isLoggedIn()) {
             showCineMessage("Đổi mật khẩu thành công")
             findNavController().popBackStack()
+            return
+        }
+
+        binding.btnUpdatePassword.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<ProfileApiService>(requireContext())
+                val response = service.changePassword(
+                    ChangePasswordRequest(
+                        matKhauHienTai = currentPass,
+                        matKhauMoi = newPass,
+                        xacNhanMatKhauMoi = confirmPass
+                    )
+                )
+
+                if (_binding == null) return@launch
+                binding.btnUpdatePassword.isEnabled = true
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true) {
+                    showCineMessage(body.message.ifBlank { "Đổi mật khẩu thành công" })
+                    findNavController().popBackStack()
+                } else {
+                    val errorMsg = extractErrorMessage(response.errorBody()?.string())
+                        ?: body?.message
+                        ?: "Không thể đổi mật khẩu (${response.code()})"
+                    if (errorMsg.contains("hiện tại", ignoreCase = true)) {
+                        binding.tilCurrentPassword.error = errorMsg
+                        binding.tilCurrentPassword.shake()
+                    }
+                    showCineMessage(errorMsg)
+                }
+            } catch (ex: Exception) {
+                if (_binding != null) {
+                    binding.btnUpdatePassword.isEnabled = true
+                    showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
+                }
+            }
+        }
+    }
+
+    private fun extractErrorMessage(rawJson: String?): String? {
+        if (rawJson.isNullOrBlank()) return null
+        return try {
+            JSONObject(rawJson).optString("message").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
         }
     }
 

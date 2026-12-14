@@ -8,14 +8,23 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.core.widget.doOnTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentForgotPasswordBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.AuthApiService
+import com.ute.cinenow.network.ForgotPasswordRequest
+import com.ute.cinenow.network.parseApiErrorMessage
+import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class ForgotPasswordFragment : Fragment() {
 
     private var _binding: FragmentForgotPasswordBinding? = null
     private val binding get() = _binding!!
+
+    private val authApi by lazy { ApiClient.service<AuthApiService>(requireContext()) }
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -52,10 +61,44 @@ class ForgotPasswordFragment : Fragment() {
     private fun submit() {
         val error = identifierError()
         binding.tilIdentifier.error = error
-        if (error == null) {
-            // Dữ liệu giả lập: chưa gửi mã thật, chỉ chuyển sang màn Xác minh
-            findNavController().navigate(R.id.verifyAccountFragment)
+        if (error != null) return
+
+        val identifier = binding.etIdentifier.text.toString().trim()
+        setLoading(true)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val response = authApi.forgotPassword(ForgotPasswordRequest(taiKhoan = identifier))
+                if (!isAdded || _binding == null) return@launch
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true && body.data != null) {
+                    val args = Bundle().apply {
+                        putString(VerifyAccountFragment.ARG_IDENTIFIER, identifier)
+                        putString(VerifyAccountFragment.ARG_MASKED_TARGET, body.data.maskedTarget)
+                        putString(VerifyAccountFragment.ARG_DEV_OTP, body.data.devOtpCode)
+                    }
+                    findNavController().navigate(R.id.verifyAccountFragment, args)
+                } else {
+                    val errMsg = body?.message
+                        ?: parseApiErrorMessage(response, "Không tìm thấy tài khoản.")
+                    binding.tilIdentifier.error = errMsg
+                }
+            } catch (_: Exception) {
+                if (isAdded && _binding != null) {
+                    showCineMessage("Không kết nối được tới máy chủ. Vui lòng kiểm tra CineNow.WebAPI.")
+                }
+            } finally {
+                if (isAdded && _binding != null) {
+                    setLoading(false)
+                }
+            }
         }
+    }
+
+    private fun setLoading(loading: Boolean) {
+        binding.btnContinue.isEnabled = !loading
+        binding.btnContinue.text = if (loading) "Đang gửi mã..." else "Tiếp tục"
     }
 
     // Trả về nội dung lỗi, hoặc null nếu hợp lệ (email hoặc số điện thoại)
