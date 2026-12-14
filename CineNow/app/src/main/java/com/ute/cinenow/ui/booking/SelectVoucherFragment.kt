@@ -30,8 +30,9 @@ class SelectVoucherFragment : Fragment() {
     private var _binding: FragmentSelectVoucherBinding? = null
     private val binding get() = _binding!!
 
-    private var selectedCode: String = "CINEMAX20K"
+    private var selectedCode: String = "CINENOW20"
     private var discountAmount: Long = 20_000L
+    private var orderSubtotal: Long = 465_000L
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,22 +46,27 @@ class SelectVoucherFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        orderSubtotal = arguments?.getLong("arg_subtotal", 465_000L) ?: 465_000L
+        binding.tvOrderSubtotal.text = formatCurrencyVnd(orderSubtotal)
+
         val passedCode = arguments?.getString("current_voucher_code")
         if (!passedCode.isNullOrEmpty()) {
             selectedCode = passedCode
-            discountAmount = discountForCode(passedCode)
+            discountAmount = discountForCode(passedCode, orderSubtotal)
+        } else {
+            selectedCode = ""
+            discountAmount = 0L
         }
-
-        val passedSubtotal = arguments?.getLong("arg_subtotal", 465_000L) ?: 465_000L
-        binding.tvOrderSubtotal.text = formatCurrencyVnd(passedSubtotal)
 
         updateSavingsDisplay()
         updateVoucherButtonsUI()
         setupListeners()
     }
 
-    private fun discountForCode(code: String): Long {
+    private fun discountForCode(code: String, subtotal: Long = orderSubtotal): Long {
         return when (code.uppercase(Locale.ROOT)) {
+            "CINENOW20" -> if (subtotal >= 100_000L) minOf((subtotal * 20L) / 100L, 50_000L) else 0L
+            "STARBUCK30K" -> if (subtotal >= 150_000L) 30_000L else 0L
             "CINEMAX20K" -> 20_000L
             "CINEVIP15" -> 40_000L
             "COMBOMAX30" -> 30_000L
@@ -78,7 +84,7 @@ class SelectVoucherFragment : Fragment() {
     }
 
     private fun updateVoucherButtonsUI() {
-        val isV1 = (selectedCode == "CINEMAX20K" && discountAmount > 0L)
+        val isV1 = (selectedCode == "CINENOW20" && discountAmount > 0L)
         binding.btnActionVoucher1.apply {
             text = if (isV1) "Bỏ chọn" else "Áp dụng"
             backgroundTintList = ColorStateList.valueOf(
@@ -89,7 +95,7 @@ class SelectVoucherFragment : Fragment() {
         binding.indicatorVoucher1.visibility = if (isV1) View.VISIBLE else View.INVISIBLE
         binding.tagApplying1.visibility = if (isV1) View.VISIBLE else View.GONE
 
-        val isV2 = (selectedCode == "CINEVIP15" && discountAmount > 0L)
+        val isV2 = (selectedCode == "STARBUCK30K" && discountAmount > 0L)
         binding.btnActionVoucher2.apply {
             text = if (isV2) "Bỏ chọn" else "Áp dụng"
             backgroundTintList = ColorStateList.valueOf(
@@ -174,15 +180,20 @@ class SelectVoucherFragment : Fragment() {
             }
 
             val normalizedCode = rawInput.uppercase(Locale.ROOT)
+            val computed = discountForCode(normalizedCode, orderSubtotal)
+            if (computed <= 0L) {
+                showElevatedMessage("Chưa đủ điều kiện áp dụng", subtitle = "Mã $normalizedCode yêu cầu đơn tối thiểu cao hơn")
+                return@setOnClickListener
+            }
             selectedCode = normalizedCode
-            discountAmount = discountForCode(normalizedCode)
+            discountAmount = computed
             updateSavingsDisplay()
             updateVoucherButtonsUI()
             showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
         }
 
         binding.btnActionVoucher1.setOnClickListener {
-            if (selectedCode == "CINEMAX20K" && discountAmount > 0L) {
+            if (selectedCode == "CINENOW20" && discountAmount > 0L) {
                 val prevCode = selectedCode
                 val prevDiscount = discountAmount
                 selectedCode = ""
@@ -201,27 +212,37 @@ class SelectVoucherFragment : Fragment() {
                     }
                 )
             } else {
-                selectedCode = "CINEMAX20K"
-                discountAmount = 20_000L
+                val computed = discountForCode("CINENOW20", orderSubtotal)
+                if (computed <= 0L) {
+                    showElevatedMessage("Chưa đủ điều kiện", subtitle = "CINENOW20 áp dụng đơn từ 100.000 đ")
+                    return@setOnClickListener
+                }
+                selectedCode = "CINENOW20"
+                discountAmount = computed
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
+                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = "$selectedCode (-${formatCurrencyVnd(computed)})")
             }
         }
 
         binding.btnActionVoucher2.setOnClickListener {
-            if (selectedCode == "CINEVIP15" && discountAmount > 0L) {
+            if (selectedCode == "STARBUCK30K" && discountAmount > 0L) {
                 selectedCode = ""
                 discountAmount = 0L
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã bỏ chọn ưu đãi", subtitle = "CINEVIP15")
+                showElevatedMessage("Đã bỏ chọn ưu đãi", subtitle = "STARBUCK30K")
             } else {
-                selectedCode = "CINEVIP15"
-                discountAmount = 40_000L
+                val computed = discountForCode("STARBUCK30K", orderSubtotal)
+                if (computed <= 0L) {
+                    showElevatedMessage("Chưa đủ điều kiện", subtitle = "STARBUCK30K áp dụng đơn từ 150.000 đ")
+                    return@setOnClickListener
+                }
+                selectedCode = "STARBUCK30K"
+                discountAmount = computed
                 updateSavingsDisplay()
                 updateVoucherButtonsUI()
-                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = selectedCode)
+                showElevatedMessage("Đã áp dụng ưu đãi", subtitle = "$selectedCode (-${formatCurrencyVnd(computed)})")
             }
         }
 

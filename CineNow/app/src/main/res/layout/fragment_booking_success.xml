@@ -50,6 +50,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvSuccessSubtitle"
                 android:layout_width="280dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -124,6 +125,7 @@
                                 android:src="@drawable/poster_hanh_tinh_cat_2" />
 
                             <TextView
+                                android:id="@+id/tvSuccessAgeRating"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_margin="3dp"
@@ -145,6 +147,7 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/tvSuccessFormat"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="IMAX 2D PHỤ ĐỀ"
@@ -153,6 +156,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessMovieTitle"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -162,6 +166,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessCinema"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="1dp"
@@ -170,6 +175,7 @@
                                 android:textSize="11.5sp" />
 
                             <TextView
+                                android:id="@+id/tvSuccessDateTime"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
@@ -207,6 +213,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessRoom"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -238,6 +245,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessSeats"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -273,6 +281,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessSeatCount"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -282,6 +291,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/tvSuccessSeatTypeNote"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Tất cả ghế VIP"
@@ -312,6 +322,7 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvSuccessBookingCode"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
@@ -338,6 +349,7 @@
                         </FrameLayout>
 
                         <TextView
+                            android:id="@+id/tvSuccessQrInstruction"
                             android:layout_width="260dp"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"

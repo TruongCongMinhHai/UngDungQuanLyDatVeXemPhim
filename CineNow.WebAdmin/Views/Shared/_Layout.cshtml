@@ -35,6 +35,14 @@
                 </a>
 
                 <div class="nav-section-label">Quản trị nghiệp vụ</div>
+                <a class="nav-link-item @(currentController == "Bookings" && ViewContext.RouteData.Values["action"]?.ToString() != "SeatMap" ? "active" : "")"
+                   asp-controller="Bookings" asp-action="Index">
+                    Đơn đặt vé (Booking)
+                </a>
+                <a class="nav-link-item @(currentController == "Bookings" && ViewContext.RouteData.Values["action"]?.ToString() == "SeatMap" ? "active" : "")"
+                   asp-controller="Bookings" asp-action="SeatMap">
+                    Sơ đồ ghế theo suất
+                </a>
                 <a class="nav-link-item @(currentController == "AdminUsers" ? "active" : "")"
                    asp-controller="AdminUsers" asp-action="Index">
                     Người dùng &amp; Hồ sơ

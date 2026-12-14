@@ -12,10 +12,17 @@ builder.Services.AddSession(options =>
     options.Cookie.IsEssential = true;
 });
 
+var apiBaseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "http://localhost:5150";
+
 builder.Services.AddHttpClient<WebApiClient>(client =>
 {
-    var baseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "http://localhost:5150";
-    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
+builder.Services.AddHttpClient<BookingAdminApiClient>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 

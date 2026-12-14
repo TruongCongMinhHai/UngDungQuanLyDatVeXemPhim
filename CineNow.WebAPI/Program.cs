@@ -76,6 +76,8 @@ builder.Services.AddScoped<PasswordHasherService>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<HomeService>();
 builder.Services.AddScoped<CineMatchService>();
+builder.Services.AddScoped<BookingService>();
+builder.Services.AddHostedService<BookingExpirationHostedService>();
 builder.Services.AddScoped<CineConnectService>();
 
 var app = builder.Build();

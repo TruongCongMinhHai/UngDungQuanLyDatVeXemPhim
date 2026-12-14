@@ -13,6 +13,7 @@ import com.ute.cinenow.databinding.FragmentBookingSuccessBinding
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
+import java.util.Locale
 
 class BookingSuccessFragment : Fragment() {
 
@@ -20,6 +21,7 @@ class BookingSuccessFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var movieTitle: String = "Hành Tinh Cát 2"
+    private var bookingCode: String = "CN-88921-UIT"
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -34,48 +36,93 @@ class BookingSuccessFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val passedTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: BookingDraft.movieTitle
         val movie = MovieDetailSamples.find(passedTitle)
-        movieTitle = movie.title
+        movieTitle = passedTitle.ifBlank { movie.title }
+
+        bookingCode = arguments?.getString("arg_booking_code")
+            ?.takeIf { it.isNotBlank() }
+            ?: BookingDraft.bookingCode.ifBlank { "CN-88921-UIT" }
+
+        val seatsText = BookingDraft.selectedSeatCodes
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(", ")
+            ?: "F5, F6"
+        val seatCount = BookingDraft.selectedSeatCodes.size.coerceAtLeast(1)
 
         binding.imgSuccessPoster.setImageResource(movie.posterRes)
         binding.imgQrCode.setImageResource(R.drawable.ma_qr)
+        binding.tvSuccessAgeRating.text = movie.ageRating
+        binding.tvSuccessFormat.text = "${BookingDraft.format.uppercase(Locale.ROOT)} • ${BookingDraft.language.uppercase(Locale.ROOT)}"
+        binding.tvSuccessMovieTitle.text = movieTitle
+        binding.tvSuccessCinema.text = BookingDraft.cinemaName
+        binding.tvSuccessDateTime.text = "${BookingDraft.showTime} • ${BookingDraft.showDateLabel}"
+        binding.tvSuccessRoom.text = BookingDraft.roomName
+        binding.tvSuccessSeats.text = seatsText
+        binding.tvSuccessSeatCount.text = String.format(Locale.ROOT, "%02d Vé", seatCount)
+        binding.tvSuccessSeatTypeNote.text = if (BookingDraft.isFromApi) {
+            if (BookingDraft.pointsEarned > 0) "API thật • +${BookingDraft.pointsEarned} điểm" else "Đã lưu lên máy chủ"
+        } else {
+            "Chế độ xem trước cục bộ"
+        }
+        binding.tvSuccessBookingCode.text = "#$bookingCode"
+        binding.tvSuccessSubtitle.text = if (BookingDraft.isFromApi) {
+            "Đơn vé #$bookingCode đã được xác nhận trên hệ thống CineNow."
+        } else {
+            "Mã đặt vé cục bộ #$bookingCode (đăng nhập để đồng bộ máy chủ)."
+        }
+        binding.tvSuccessQrInstruction.text =
+            "Vui lòng xuất trình mã QR này hoặc cung cấp mã #$bookingCode tại quầy vé CineNow để nhận vé hoặc vào cửa trực tiếp."
 
         setupButtons()
     }
 
+    private fun resolveTicketKeyForChinh(): String {
+        val lower = movieTitle.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("mai") -> "mai"
+            lower.contains("ngoại") -> "ngoai"
+            else -> "dune"
+        }
+    }
+
     private fun setupButtons() {
         binding.btnViewETicket.setOnClickListener {
-            showCineMessage("Mở chi tiết vé điện tử", subtitle = movieTitle)
+            showCineMessage("Mở chi tiết vé điện tử", subtitle = "$movieTitle • #$bookingCode")
             try {
                 findNavController().navigate(
                     R.id.ticketDetailFragment,
-                    bundleOf(MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle)
+                    bundleOf(
+                        MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
+                        "ticket_key" to resolveTicketKeyForChinh(),
+                        "booking_code" to bookingCode,
+                        "booking_id" to BookingDraft.bookingId
+                    )
                 )
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 try {
                     findNavController().navigate(R.id.ticketsFragment)
-                } catch (e2: Exception) {}
+                } catch (_: Exception) {}
             }
         }
 
         binding.btnBackToHome.setOnClickListener {
-            // Thử popBackStack về homeFragment trước
             val popped = try {
                 findNavController().popBackStack(R.id.homeFragment, false)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 false
             }
-            // Nếu homeFragment không nằm trong stack hiện tại thì điều hướng về homeFragment và dọn sạch stack
             if (!popped) {
                 try {
                     val navOptions = NavOptions.Builder()
                         .setPopUpTo(R.id.nav_graph, true)
                         .build()
                     findNavController().navigate(R.id.homeFragment, null, navOptions)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     try {
                         findNavController().navigate(R.id.homeFragment)
-                    } catch (e2: Exception) {
+                    } catch (_: Exception) {
                         activity?.onBackPressedDispatcher?.onBackPressed()
                     }
                 }

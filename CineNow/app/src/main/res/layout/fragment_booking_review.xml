@@ -75,6 +75,7 @@
                                     android:src="@drawable/poster_hanh_tinh_cat_2" />
 
                                 <TextView
+                                    android:id="@+id/tvReviewAgeRating"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_margin="4dp"
@@ -101,6 +102,7 @@
                                     android:orientation="horizontal">
 
                                     <TextView
+                                        android:id="@+id/tvReviewFormat"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:background="@drawable/bg_rounded_icon"
@@ -113,6 +115,7 @@
                                         android:textStyle="bold" />
 
                                     <TextView
+                                        android:id="@+id/tvReviewSeatBadge"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginStart="6dp"
@@ -130,6 +133,7 @@
                                 </LinearLayout>
 
                                 <TextView
+                                    android:id="@+id/tvReviewMovieTitle"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
@@ -139,6 +143,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tvReviewMovieSubtitle"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -147,6 +152,7 @@
                                     android:textSize="11.5sp" />
 
                                 <TextView
+                                    android:id="@+id/tvReviewCinemaRoom"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
@@ -190,6 +196,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tvReviewShowtime"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="2dp"
@@ -203,6 +210,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tvReviewShowDate"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="1dp"
@@ -218,6 +226,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
+                                    android:id="@+id/tvReviewSeatLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="VỊ TRÍ GHẾ (3 VÉ)"
@@ -269,6 +278,7 @@
                                 android:orientation="vertical">
 
                                 <TextView
+                                    android:id="@+id/tvCustomerName"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Nguyễn Văn An"
@@ -277,6 +287,7 @@
                                     android:textStyle="bold" />
 
                                 <TextView
+                                    android:id="@+id/tvCustomerContact"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="0901 234 567 • an.nguyen@email.vn"
@@ -349,6 +360,7 @@
                         android:orientation="horizontal">
 
                         <TextView
+                            android:id="@+id/tvTicketPriceLabel"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -357,6 +369,7 @@
                             android:textSize="12.5sp" />
 
                         <TextView
+                            android:id="@+id/tvTicketPriceValue"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="405.000 đ"
@@ -366,6 +379,7 @@
                     </LinearLayout>
 
                     <LinearLayout
+                        android:id="@+id/rowComboLine"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
@@ -399,6 +413,7 @@
                         android:orientation="horizontal">
 
                         <TextView
+                            android:id="@+id/tvMemberDiscountLabel"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -411,6 +426,7 @@
                             android:textSize="12.5sp" />
 
                         <TextView
+                            android:id="@+id/tvMemberDiscountAmount"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="-45.000 đ"
