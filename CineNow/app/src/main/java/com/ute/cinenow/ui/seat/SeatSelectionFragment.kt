@@ -127,6 +127,7 @@ class SeatSelectionFragment : Fragment() {
                 parentFragmentManager.popBackStack()
             }
         }
+        binding.tvRoomTitle.text = "• Sơ đồ $roomNameText"
         binding.tvShowtimeInfo.text = "$showTimeText • $movieTitle • $formatText • $cinemaShortText"
     }
 
@@ -161,12 +162,14 @@ class SeatSelectionFragment : Fragment() {
                 }
 
                 usingLiveApi = true
+                movieTitle = data.tenPhim.ifBlank { movieTitle }
                 roomNameText = data.tenPhong.ifBlank { roomNameText }
                 formatText = data.tenDinhDang.ifBlank { formatText }
                 cinemaFullText = data.tenRap.ifBlank { cinemaFullText }
                 cinemaShortText = data.tenNgan.ifBlank { cinemaShortText }
                 showTimeText = data.gioBatDau.take(5).ifBlank { showTimeText }
-                binding.tvShowtimeInfo.text = "$showTimeText • $movieTitle • $formatText • $roomNameText (API)"
+                binding.tvRoomTitle.text = "• Sơ đồ $roomNameText (${data.soGheTrong}/${data.tongSoGhe} ghế trống)"
+                binding.tvShowtimeInfo.text = "$showTimeText • $movieTitle • $formatText • $cinemaShortText"
 
                 val domainSeats = SeatApiMapper.toDomainSeats(data)
                 allSeatsMap = domainSeats.associateBy { it.seatId }.toMutableMap()
@@ -400,11 +403,20 @@ class SeatSelectionFragment : Fragment() {
 
         val seatMap = buildSeatViewMap()
 
+        // Ẩn hẳn các hàng (VD: G, H) không có ghế trong sơ đồ phòng từ API để tránh dư nhãn hàng trống
+        for (rowChar in 'A'..'H') {
+            val rowHasSeats = !usingLiveApi || allSeatsMap.keys.any {
+                it.length >= 2 && it[0].equals(rowChar, ignoreCase = true)
+            }
+            val rowContainer = seatMap["${rowChar}1"]?.container?.parent as? View
+            rowContainer?.visibility = if (rowHasSeats) View.VISIBLE else View.GONE
+        }
+
         for ((seatId, holder) in seatMap) {
             val seat = allSeatsMap[seatId]
             if (seat == null) {
-                // Phòng chiếu API (48 ghế A-F x 1-8) không có các ô G-H hoặc cột 9-10 -> ẩn gọn
-                holder.container.visibility = if (usingLiveApi) View.INVISIBLE else View.VISIBLE
+                // Phòng chiếu API (VD: 48 ghế A-F x 1-8) không có cột 9-10 -> dùng GONE để các ghế còn lại tự căn giữa gọn gàng
+                holder.container.visibility = if (usingLiveApi) View.GONE else View.VISIBLE
                 holder.container.isEnabled = !usingLiveApi
                 continue
             }
