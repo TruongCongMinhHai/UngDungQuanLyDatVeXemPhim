@@ -84,10 +84,10 @@ class FriendsFragment : Fragment() {
         val friends = CineConnectStateManager.getFriends()
         val totalFriendsCount = friends.size
         val onlineCount = friends.count { it.isOnline }
-        val hasIncomingRequests = CineConnectStateManager.getReceivedRequests().isNotEmpty()
-        // Đồng bộ tiêu đề header, chấm đỏ lời mời kết bạn và số lượng thực tế
+        val requestCount = CineConnectStateManager.getReceivedRequests().size
+        // Đồng bộ tiêu đề header, thanh lời mời kết bạn và số lượng thực tế
         binding.header.title = "Danh sách bạn bè ($totalFriendsCount)"
-        binding.viewFriendRequestsDot.visibility = if (hasIncomingRequests) View.VISIBLE else View.GONE
+        binding.tvFriendRequestsTitle.text = "Lời mời kết bạn ($requestCount)"
         binding.tvChipAllCount.text = totalFriendsCount.toString()
         binding.tvChipOnlineCount.text = onlineCount.toString()
         val container = binding.cardFriend1.parent as? ViewGroup ?: return
@@ -358,9 +358,11 @@ class FriendsFragment : Fragment() {
     }
 
     private fun setupFriendCards() {
-        binding.btnFriendRequestsBadge.setOnClickListener {
+        val openFriendRequests: (View) -> Unit = {
             findNavController().navigate(R.id.friendRequestsFragment)
         }
+        binding.btnFriendRequestsBar.setOnClickListener(openFriendRequests)
+        binding.tvViewAllRequests.setOnClickListener(openFriendRequests)
     }
 
     override fun onDestroyView() {
