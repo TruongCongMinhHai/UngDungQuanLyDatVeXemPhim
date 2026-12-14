@@ -71,7 +71,13 @@ class ExploreFragment : Fragment() {
                 }
                 findNavController().navigate(R.id.movieDetailFragment, args)
             },
-            onBookClick = { findNavController().navigate(R.id.showtimeFragment) },
+            onBookClick = { movie ->
+                val args = Bundle().apply {
+                    if (movie.movieId > 0) putInt(MovieDetailFragment.ARG_MOVIE_ID, movie.movieId)
+                    putString(MovieDetailFragment.ARG_MOVIE_TITLE, movie.title)
+                }
+                findNavController().navigate(R.id.showtimeFragment, args)
+            },
             onReminderChanged = { movie, isOn ->
                 syncReminderWithApi(movie.movieId, isOn)
                 showCineMessage(

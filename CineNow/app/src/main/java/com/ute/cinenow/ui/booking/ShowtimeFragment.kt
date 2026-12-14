@@ -24,6 +24,7 @@ import com.ute.cinenow.databinding.ItemShowtimeSlotBinding
 import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.CatalogApiService
 import com.ute.cinenow.network.ShowtimeDto
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
@@ -37,6 +38,7 @@ class ShowtimeFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var selectedMovieTitle: String = "Hành Tinh Cát 2"
+    private var selectedMovieId: Int = 0
 
     // --- Ngày chiếu ---
     private val dayLabels = listOf(
@@ -94,10 +96,12 @@ class ShowtimeFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val passedTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
+        selectedMovieId = arguments?.getInt(MovieDetailFragment.ARG_MOVIE_ID, 0) ?: 0
         val movie = MovieDetailSamples.find(passedTitle)
-        selectedMovieTitle = movie.title
+        selectedMovieTitle = passedTitle?.takeIf { it.isNotBlank() } ?: movie.title
+        val posterRes = if (!passedTitle.isNullOrBlank()) resolveHomePosterRes(selectedMovieTitle) else movie.posterRes
 
-        bindMovieInfo(movie.posterRes)
+        bindMovieInfo(posterRes)
         setupHeaderBack()
         setupDays()
         setupAreaPicker()
@@ -119,7 +123,11 @@ class ShowtimeFragment : Fragment() {
                 val items = response.body()?.data.orEmpty()
                 if (!response.isSuccessful || items.isEmpty()) return@launch
 
-                val matched = filterShowtimesForMovie(items, selectedMovieTitle)
+                val matched = if (selectedMovieId > 0) {
+                    items.filter { it.maPhim == selectedMovieId }.ifEmpty { filterShowtimesForMovie(items, selectedMovieTitle) }
+                } else {
+                    filterShowtimesForMovie(items, selectedMovieTitle)
+                }
                 val targetList = if (matched.isNotEmpty()) matched else items
                 val mappedCinemas = mapApiShowtimesToCinemas(targetList)
                 if (mappedCinemas.isEmpty()) return@launch
