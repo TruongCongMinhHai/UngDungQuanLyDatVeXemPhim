@@ -60,7 +60,11 @@
 <div class="card">
     <h2 class="card-title" style="margin-bottom:12px;">Truy cập nhanh các module quản trị</h2>
     <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <a class="btn btn-primary" asp-controller="AdminUsers" asp-action="Index">Tra cứu Người dùng</a>
+        <a class="btn btn-primary" asp-controller="AdminMovies" asp-action="Index">Quản lý Phim &amp; Thể loại</a>
+        <a class="btn btn-primary" asp-controller="AdminCinemas" asp-action="Index">Quản lý Rạp &amp; Suất chiếu</a>
+        <a class="btn btn-outline" asp-controller="Bookings" asp-action="Index">Đơn đặt vé (Booking)</a>
+        <a class="btn btn-outline" asp-controller="Bookings" asp-action="SeatMap">Sơ đồ ghế theo suất</a>
+        <a class="btn btn-outline" asp-controller="AdminUsers" asp-action="Index">Tra cứu Người dùng</a>
         <a class="btn btn-outline" asp-controller="AdminTickets" asp-action="Index">Tra cứu Vé đặt</a>
         <a class="btn btn-outline" asp-controller="AdminNotifications" asp-action="Index">Quản lý Thông báo</a>
         <a class="btn btn-outline" asp-controller="AdminRooms" asp-action="Index">Giám sát CineTogether</a>

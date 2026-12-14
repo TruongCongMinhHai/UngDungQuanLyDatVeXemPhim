@@ -34,6 +34,16 @@
                     Dashboard &amp; Trạng thái API
                 </a>
 
+                <div class="nav-section-label">Quản trị danh mục</div>
+                <a class="nav-link-item @(currentController == "AdminMovies" ? "active" : "")"
+                   asp-controller="AdminMovies" asp-action="Index">
+                    Phim &amp; Thể loại
+                </a>
+                <a class="nav-link-item @(currentController == "AdminCinemas" ? "active" : "")"
+                   asp-controller="AdminCinemas" asp-action="Index">
+                    Rạp, Phòng &amp; Suất chiếu
+                </a>
+
                 <div class="nav-section-label">Quản trị nghiệp vụ</div>
                 <a class="nav-link-item @(currentController == "Bookings" && ViewContext.RouteData.Values["action"]?.ToString() != "SeatMap" ? "active" : "")"
                    asp-controller="Bookings" asp-action="Index">
