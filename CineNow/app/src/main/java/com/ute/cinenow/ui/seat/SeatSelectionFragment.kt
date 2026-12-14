@@ -16,6 +16,7 @@ import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentSeatSelectionBinding
 import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
 import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
@@ -115,10 +116,7 @@ class SeatSelectionFragment : Fragment() {
         setupSeatClickListeners()
         setupActions()
         refreshSeatUI()
-
-        if (showtimeId > 0) {
-            loadLiveSeatMapFromApi()
-        }
+        loadLiveSeatMapFromApi()
     }
 
     private fun setupMovieInfo() {
@@ -136,6 +134,23 @@ class SeatSelectionFragment : Fragment() {
         val ctx = context ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             try {
+                // Nếu màn trước chưa truyền arg_showtime_id, tự dò suất MO_BAN đầu tiên qua GET /api/showtimes
+                if (showtimeId <= 0) {
+                    val catalogApi = ApiClient.service<CatalogApiService>(ctx)
+                    val stResp = catalogApi.getShowtimes()
+                    val openList = stResp.body()?.data.orEmpty().filter {
+                        it.trangThai.equals("MO_BAN", ignoreCase = true)
+                    }
+                    val picked = openList.firstOrNull {
+                        it.tenPhim.contains(movieTitle, ignoreCase = true) ||
+                            movieTitle.contains(it.tenPhim, ignoreCase = true)
+                    } ?: openList.firstOrNull()
+                    if (picked != null) {
+                        showtimeId = picked.maSuatChieu
+                    }
+                }
+                if (showtimeId <= 0) return@launch
+
                 val seatApi = ApiClient.service<SeatApiService>(ctx)
                 val response = seatApi.getShowtimeSeats(showtimeId)
                 if (!isAdded || _binding == null) return@launch
