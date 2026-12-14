@@ -19,7 +19,9 @@ import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentFriendsBinding
@@ -46,13 +48,18 @@ class FriendsFragment : Fragment() {
         setupHeader()
         setupSearchAndChips()
         setupFriendCards()
-        setupBottomBar()
         setupNearbyCinema()
     }
 
     override fun onResume() {
         super.onResume()
         renderAllFriends()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
+                renderAllFriends()
+            }
+        }
     }
 
     private fun setupHeader() {
@@ -77,8 +84,10 @@ class FriendsFragment : Fragment() {
         val friends = CineConnectStateManager.getFriends()
         val totalFriendsCount = friends.size
         val onlineCount = friends.count { it.isOnline }
-        // Đồng bộ số lượng bạn bè và số người online thực tế
-        binding.header.title = "Bạn bè xem phim ($totalFriendsCount)"
+        val requestCount = CineConnectStateManager.getReceivedRequests().size
+        // Đồng bộ tiêu đề header (không kèm số), thanh lời mời kết bạn và số lượng thực tế
+        binding.header.title = "Danh sách bạn bè"
+        binding.tvFriendRequestsTitle.text = "Lời mời kết bạn ($requestCount)"
         binding.tvChipAllCount.text = totalFriendsCount.toString()
         binding.tvChipOnlineCount.text = onlineCount.toString()
         val container = binding.cardFriend1.parent as? ViewGroup ?: return
@@ -349,23 +358,12 @@ class FriendsFragment : Fragment() {
     }
 
     private fun setupFriendCards() {
-        binding.btnFriendRequestsBadge.setOnClickListener {
+        val openFriendRequests: (View) -> Unit = {
             findNavController().navigate(R.id.friendRequestsFragment)
         }
+        binding.btnFriendRequestsBar.setOnClickListener(openFriendRequests)
+        binding.tvViewAllRequests.setOnClickListener(openFriendRequests)
     }
-
-    private fun setupBottomBar() {
-        binding.navTabFriends.setOnClickListener {
-            showCineMessage("Đang ở tab Bạn bè")
-        }
-        binding.navTabChat.setOnClickListener {
-            findNavController().navigate(R.id.chatFragment)
-        }
-        binding.navTabInviteMovie.setOnClickListener {
-            findNavController().navigate(R.id.inviteMovieFragment)
-        }
-    }
-
 
     override fun onDestroyView() {
         super.onDestroyView()

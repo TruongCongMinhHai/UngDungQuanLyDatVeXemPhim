@@ -11,7 +11,8 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         app:headerShowBack="true"
-        app:headerTitle="Bạn bè xem phim"
+        app:headerShowProfile="true"
+        app:headerTitle="Danh sách bạn bè"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -22,9 +23,9 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:clipToPadding="false"
-        android:paddingBottom="16dp"
+        android:paddingBottom="24dp"
         android:scrollbars="none"
-        app:layout_constraintBottom_toTopOf="@id/bottomNavFriends"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/header">
@@ -34,72 +35,62 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingVertical="14dp">
+            android:paddingVertical="12dp">
 
-            <!-- Tag CineConnect + Tieu de -->
+            <!-- Thanh chức năng: Lời mời kết bạn (giống trang chủ CineConnect) -->
             <LinearLayout
+                android:id="@+id/btnFriendRequestsBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_rounded_icon"
+                android:backgroundTint="@android:color/white"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:padding="12dp">
 
-                <LinearLayout
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="Lời mời kết bạn"
+                    android:src="@drawable/ic_home_people"
+                    app:tint="#5850EC" />
+
+                <TextView
+                    android:id="@+id/tvFriendRequestsTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:text="Lời mời kết bạn (0)"
+                    android:textColor="#0F172A"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_rounded_icon"
-                        android:backgroundTint="#EEF2FF"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="2dp"
-                        android:text="CineConnect"
-                        android:textColor="#4F46E5"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/tvViewAllRequests"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Xem tất cả"
+                    android:textColor="#5850EC"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Bạn bè xem phim"
-                        android:textColor="#0F172A"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <FrameLayout
-                    android:id="@+id/btnFriendRequestsBadge"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/bg_rounded_icon"
-                    android:backgroundTint="#EEF2FF"
-                    android:padding="9dp">
-
-                    <ImageView
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="Lời mời kết bạn"
-                        android:src="@drawable/ic_home_people"
-                        app:tint="#4F46E5" />
-
-                    <View
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
-                        android:layout_gravity="top|end"
-                        android:background="@drawable/bg_camera_circle"
-                        android:backgroundTint="#EF4444" />
-                </FrameLayout>
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="Xem tất cả lời mời"
+                    android:src="@drawable/ic_chevron_right"
+                    app:tint="#5850EC" />
             </LinearLayout>
 
-            <!-- O tim kiem -->
+            <!-- Thanh tìm kiếm -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/bg_rounded_icon"
                 android:backgroundTint="@android:color/white"
                 android:gravity="center_vertical"
@@ -1035,94 +1026,5 @@
 
         </LinearLayout>
     </ScrollView>
-
-    <!-- Bottom Bar giong anh goc: Ban be | Tro chuyen | Moi phim -->
-    <LinearLayout
-        android:id="@+id/bottomNavFriends"
-        android:layout_width="0dp"
-        android:layout_height="56dp"
-        android:background="@android:color/white"
-        android:elevation="4dp"
-        android:orientation="horizontal"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent">
-
-        <LinearLayout
-            android:id="@+id/navTabFriends"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:background="@drawable/bg_rounded_icon"
-                android:backgroundTint="#EEF2FF"
-                android:contentDescription="Bạn bè"
-                android:padding="3dp"
-                android:src="@drawable/ic_home_people"
-                app:tint="#4F46E5" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Bạn bè"
-                android:textColor="#4F46E5"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/navTabChat"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="Trò chuyện"
-                android:src="@drawable/ic_auth_mail_filled"
-                app:tint="#64748B" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Trò chuyện"
-                android:textColor="#64748B"
-                android:textSize="10sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/navTabInviteMovie"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="Mời phim"
-                android:src="@drawable/ic_ticket"
-                app:tint="#64748B" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Mời phim"
-                android:textColor="#64748B"
-                android:textSize="10sp" />
-        </LinearLayout>
-    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

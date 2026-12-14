@@ -14,7 +14,9 @@ import android.widget.TextView
 import androidx.cardview.widget.CardView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentCineConnectBinding
@@ -46,6 +48,13 @@ class CineConnectFragment : Fragment() {
         super.onResume()
         updateRequestsBadgeText()
         setupDiscoveredUserCards()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
+                updateRequestsBadgeText()
+                setupDiscoveredUserCards()
+            }
+        }
     }
 
     private fun setupHeader() {

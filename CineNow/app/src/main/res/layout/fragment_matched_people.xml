@@ -11,7 +11,8 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         app:headerShowBack="true"
-        app:headerTitle="Người Phù Hợp"
+        app:headerShowProfile="true"
+        app:headerTitle="Khám phá bạn bè"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -33,38 +34,12 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingVertical="14dp">
-
-            <!-- Tieu de Khám phá bạn xem phim -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="Khám phá bạn xem phim"
-                    android:src="@drawable/ic_home_people"
-                    app:tint="#5B3DF5" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="Khám phá bạn xem phim"
-                    android:textColor="#0F172A"
-                    android:textSize="16.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            android:paddingVertical="12dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:lineSpacingExtra="2dp"
-                android:text="Khám phá những người yêu phim và tìm bạn cùng sở thích tại các cụm rạp gần bạn."
+                android:text="Tìm những người có cùng sở thích xem phim với bạn."
                 android:textColor="#64748B"
                 android:textSize="12sp" />
 
@@ -72,7 +47,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -227,7 +202,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="Tìm thấy 4 thành viên"
+                    android:text="Tìm thấy 4 người"
                     android:textColor="#475569"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
@@ -352,6 +327,19 @@
                                     android:textSize="11.5sp" />
                             </LinearLayout>
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvMatchPercent1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_rounded_icon"
+                            android:backgroundTint="#EEF2FF"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Khớp gu: 96%"
+                            android:textColor="#4F46E5"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
@@ -420,40 +408,50 @@
                             android:id="@+id/btnViewProfile1"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#EEF2FF"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Xem hồ sơ"
                             android:textAllCaps="false"
                             android:textColor="#4F46E5"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_person"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="#4F46E5" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAddFriend1"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#5B3DF5"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Kết bạn"
                             android:textAllCaps="false"
                             android:textColor="@android:color/white"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_home_people"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="@android:color/white" />
                     </LinearLayout>
                 </LinearLayout>
@@ -569,6 +567,19 @@
                                     android:textSize="11.5sp" />
                             </LinearLayout>
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvMatchPercent2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_rounded_icon"
+                            android:backgroundTint="#EEF2FF"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Khớp gu: 94%"
+                            android:textColor="#4F46E5"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
@@ -635,40 +646,50 @@
                             android:id="@+id/btnViewProfile2"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#EEF2FF"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Xem hồ sơ"
                             android:textAllCaps="false"
                             android:textColor="#4F46E5"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_person"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="#4F46E5" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAddFriend2"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#5B3DF5"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Kết bạn"
                             android:textAllCaps="false"
                             android:textColor="@android:color/white"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_home_people"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="@android:color/white" />
                     </LinearLayout>
                 </LinearLayout>
@@ -784,6 +805,19 @@
                                     android:textSize="11.5sp" />
                             </LinearLayout>
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvMatchPercent3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_rounded_icon"
+                            android:backgroundTint="#EEF2FF"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Khớp gu: 89%"
+                            android:textColor="#4F46E5"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
@@ -850,40 +884,50 @@
                             android:id="@+id/btnViewProfile3"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#EEF2FF"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Xem hồ sơ"
                             android:textAllCaps="false"
                             android:textColor="#4F46E5"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_person"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="#4F46E5" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAddFriend3"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#5B3DF5"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Kết bạn"
                             android:textAllCaps="false"
                             android:textColor="@android:color/white"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_home_people"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="@android:color/white" />
                     </LinearLayout>
                 </LinearLayout>
@@ -999,6 +1043,19 @@
                                     android:textSize="11.5sp" />
                             </LinearLayout>
                         </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvMatchPercent4"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_rounded_icon"
+                            android:backgroundTint="#EEF2FF"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Khớp gu: 90%"
+                            android:textColor="#4F46E5"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
                     <TextView
@@ -1065,40 +1122,50 @@
                             android:id="@+id/btnViewProfile4"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginEnd="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#EEF2FF"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Xem hồ sơ"
                             android:textAllCaps="false"
                             android:textColor="#4F46E5"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_person"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="#4F46E5" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAddFriend4"
                             style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
                             android:layout_width="0dp"
-                            android:layout_height="42dp"
+                            android:layout_height="40dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:backgroundTint="#5B3DF5"
+                            android:ellipsize="end"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
                             android:text="Kết bạn"
                             android:textAllCaps="false"
                             android:textColor="@android:color/white"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             app:cornerRadius="12dp"
                             app:icon="@drawable/ic_home_people"
                             app:iconGravity="textStart"
-                            app:iconPadding="6dp"
-                            app:iconSize="16dp"
+                            app:iconPadding="5dp"
+                            app:iconSize="15dp"
                             app:iconTint="@android:color/white" />
                     </LinearLayout>
                 </LinearLayout>
