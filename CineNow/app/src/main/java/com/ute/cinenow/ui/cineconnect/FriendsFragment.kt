@@ -85,8 +85,8 @@ class FriendsFragment : Fragment() {
         val totalFriendsCount = friends.size
         val onlineCount = friends.count { it.isOnline }
         val requestCount = CineConnectStateManager.getReceivedRequests().size
-        // Đồng bộ tiêu đề header, thanh lời mời kết bạn và số lượng thực tế
-        binding.header.title = "Danh sách bạn bè ($totalFriendsCount)"
+        // Đồng bộ tiêu đề header (không kèm số), thanh lời mời kết bạn và số lượng thực tế
+        binding.header.title = "Danh sách bạn bè"
         binding.tvFriendRequestsTitle.text = "Lời mời kết bạn ($requestCount)"
         binding.tvChipAllCount.text = totalFriendsCount.toString()
         binding.tvChipOnlineCount.text = onlineCount.toString()
