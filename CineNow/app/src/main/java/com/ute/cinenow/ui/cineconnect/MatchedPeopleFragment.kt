@@ -243,9 +243,13 @@ class MatchedPeopleFragment : Fragment() {
 
         for ((btnProfile, memberName) in profileButtons) {
             btnProfile.setOnClickListener {
+                val member = CineConnectStateManager.getUser(memberName)
                 findNavController().navigate(
                     R.id.userProfileFragment,
-                    bundleOf("user_name" to memberName)
+                    bundleOf(
+                        "user_name" to memberName,
+                        "user_id" to member.apiUserId
+                    )
                 )
             }
         }

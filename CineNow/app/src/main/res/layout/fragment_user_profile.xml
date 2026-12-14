@@ -7,11 +7,13 @@
     android:background="#F8F9FC"
     tools:ignore="HardcodedText,Typos">
 
+    <!-- Header chung CineNow: giữ nhãn nhỏ CineNow, tiêu đề Hồ sơ người dùng, nút quay lại và avatar -->
     <com.ute.cinenow.utils.CineHeader
         android:id="@+id/header"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         app:headerShowBack="true"
+        app:headerShowProfile="true"
         app:headerTitle="Hồ sơ người dùng"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -54,17 +56,24 @@
                         android:layout_width="84dp"
                         android:layout_height="84dp">
 
-                        <ImageView
-                            android:id="@+id/ivAvatar"
+                        <androidx.cardview.widget.CardView
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:background="@drawable/bg_camera_circle"
-                            android:backgroundTint="#E2E8F0"
-                            android:contentDescription="Ảnh đại diện Trần Bảo Long"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/cast_cillian_murphy" />
+                            app:cardBackgroundColor="#E2E8F0"
+                            app:cardCornerRadius="42dp"
+                            app:cardElevation="0dp">
+
+                            <ImageView
+                                android:id="@+id/ivAvatar"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="Ảnh đại diện người dùng"
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/ic_person" />
+                        </androidx.cardview.widget.CardView>
 
                         <ImageView
+                            android:id="@+id/ivMemberBadgeIcon"
                             android:layout_width="24dp"
                             android:layout_height="24dp"
                             android:layout_gravity="bottom|end"
@@ -73,6 +82,7 @@
                             android:contentDescription="Huy hiệu thành viên"
                             android:padding="5dp"
                             android:src="@drawable/ic_ticket"
+                            android:visibility="gone"
                             app:tint="@android:color/white" />
                     </FrameLayout>
 
@@ -81,7 +91,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Trần Bảo Long"
+                        android:text="Thành viên CineNow"
                         android:textColor="#0F172A"
                         android:textSize="18sp"
                         android:textStyle="bold" />
@@ -91,11 +101,12 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="baolong_cinema"
+                        android:text=""
                         android:textColor="#64748B"
                         android:textSize="12sp" />
 
                     <TextView
+                        android:id="@+id/tvMemberBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
@@ -105,10 +116,11 @@
                         android:gravity="center_vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="Thành viên thân thiết • 24 vé đã xem"
+                        android:text=""
                         android:textColor="#4338CA"
                         android:textSize="11sp"
                         android:textStyle="bold"
+                        android:visibility="gone"
                         app:drawableStartCompat="@drawable/ic_shield_check"
                         app:drawableTint="#4F46E5" />
 
@@ -128,6 +140,7 @@
 
             <!-- Card chỉ số tương thích điện ảnh -->
             <androidx.cardview.widget.CardView
+                android:id="@+id/cardCompatibility"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
@@ -168,7 +181,7 @@
                             android:backgroundTint="#7C63F8"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="4dp"
-                            android:text="Thuật toán khớp gu"
+                            android:text="Phân tích sở thích"
                             android:textColor="@android:color/white"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -182,9 +195,10 @@
                         android:orientation="horizontal">
 
                         <TextView
+                            android:id="@+id/tvMatchPercentTotal"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="96%"
+                            android:text="--"
                             android:textColor="@android:color/white"
                             android:textSize="32sp"
                             android:textStyle="bold" />
@@ -198,7 +212,17 @@
                             android:textSize="12sp" />
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tvMatchCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Dựa trên sở thích phim và thói quen xem phim của hai bạn."
+                        android:textColor="#E0E7FF"
+                        android:textSize="11sp" />
+
                     <LinearLayout
+                        android:id="@+id/layoutScoreBreakdown"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
@@ -206,6 +230,7 @@
                         android:orientation="horizontal">
 
                         <LinearLayout
+                            android:id="@+id/boxGenreScore"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
@@ -223,25 +248,28 @@
                                 android:textSize="11sp" />
 
                             <TextView
+                                android:id="@+id/tvGenreScore"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="98%"
+                                android:text="--"
                                 android:textColor="@android:color/white"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
                             <ProgressBar
+                                android:id="@+id/pbGenreScore"
                                 style="@android:style/Widget.ProgressBar.Horizontal"
                                 android:layout_width="match_parent"
                                 android:layout_height="4dp"
                                 android:layout_marginTop="6dp"
                                 android:max="100"
-                                android:progress="98"
+                                android:progress="0"
                                 android:progressTint="@android:color/white" />
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/boxFormatScore"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginHorizontal="3dp"
@@ -259,25 +287,28 @@
                                 android:textSize="11sp" />
 
                             <TextView
+                                android:id="@+id/tvFormatScore"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="94%"
+                                android:text="--"
                                 android:textColor="@android:color/white"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
                             <ProgressBar
+                                android:id="@+id/pbFormatScore"
                                 style="@android:style/Widget.ProgressBar.Horizontal"
                                 android:layout_width="match_parent"
                                 android:layout_height="4dp"
                                 android:layout_marginTop="6dp"
                                 android:max="100"
-                                android:progress="94"
+                                android:progress="0"
                                 android:progressTint="@android:color/white" />
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/boxTimeScore"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
@@ -295,21 +326,23 @@
                                 android:textSize="11sp" />
 
                             <TextView
+                                android:id="@+id/tvTimeScore"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="92%"
+                                android:text="--"
                                 android:textColor="@android:color/white"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
                             <ProgressBar
+                                android:id="@+id/pbTimeScore"
                                 style="@android:style/Widget.ProgressBar.Horizontal"
                                 android:layout_width="match_parent"
                                 android:layout_height="4dp"
                                 android:layout_marginTop="6dp"
                                 android:max="100"
-                                android:progress="92"
+                                android:progress="0"
                                 android:progressTint="@android:color/white" />
                         </LinearLayout>
                     </LinearLayout>
@@ -318,6 +351,7 @@
 
             <!-- Tiêu đề: Điểm chung của hai bạn -->
             <LinearLayout
+                android:id="@+id/layoutCommonHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
@@ -338,16 +372,18 @@
                     app:drawableTint="#4F46E5" />
 
                 <TextView
+                    android:id="@+id/tvCommonCount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="3 điểm chung lớn"
+                    android:text=""
                     android:textColor="#4F46E5"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Điểm chung 1 -->
+            <!-- Điểm chung 1: Thể loại phim ưa chuộng -->
             <androidx.cardview.widget.CardView
+                android:id="@+id/cardCommonGenres"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -388,49 +424,34 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvCommonGenres"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Khoa học viễn tưởng (IMAX), Tâm lý giật gân"
+                            android:text=""
                             android:textColor="#0F172A"
                             android:textSize="13sp"
                             android:textStyle="bold" />
 
-                        <LinearLayout
-                            android:layout_width="wrap_content"
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
+                            android:scrollbars="none">
 
-                            <TextView
+                            <LinearLayout
+                                android:id="@+id/layoutGenreChips"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginEnd="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#F1F5F9"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="3dp"
-                                android:text="Sci-Fi Epic"
-                                android:textColor="#475569"
-                                android:textSize="11sp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#F1F5F9"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="3dp"
-                                android:text="Psychological Thriller"
-                                android:textColor="#475569"
-                                android:textSize="11sp" />
-                        </LinearLayout>
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- Điểm chung 2 -->
+            <!-- Điểm chung 2: Cụm rạp thường ghé nhất -->
             <androidx.cardview.widget.CardView
+                android:id="@+id/cardCommonCinema"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
@@ -471,10 +492,11 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvCommonCinema"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="CineNow Landmark 81"
+                            android:text=""
                             android:textColor="#0F172A"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -483,18 +505,20 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Khoảng cách trung bình thuận tiện cho cả hai"
+                            android:text="Cụm rạp thường xuyên được lựa chọn"
                             android:textColor="#64748B"
                             android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- Điểm chung 3 -->
+            <!-- Điểm chung 3: Khung giờ vàng đi xem chung (chỉ hiện khi người dùng cho phép chia sẻ lịch rảnh) -->
             <androidx.cardview.widget.CardView
+                android:id="@+id/cardCommonTime"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="@android:color/white"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="1dp">
@@ -532,10 +556,11 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvCommonTimeSlot"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Tối Thứ 7 &amp; Chủ Nhật (Sau 19:30)"
+                            android:text="Buổi tối cuối tuần (sau 18:00)"
                             android:textColor="#0F172A"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -544,16 +569,16 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="Lịch rảnh trùng khớp hoàn hảo tuần này"
-                            android:textColor="#10B981"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
+                            android:text="Chỉ hiển thị khung giờ chung, không tiết lộ lịch cá nhân chi tiết"
+                            android:textColor="#64748B"
+                            android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- Tiêu đề: Phim tâm đắc nhất -->
+            <!-- Tiêu đề: Top phim yêu thích -->
             <LinearLayout
+                android:id="@+id/layoutFavoriteMoviesHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
@@ -561,12 +586,13 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvFavoriteMoviesTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:drawablePadding="6dp"
                     android:gravity="center_vertical"
-                    android:text="Phim tâm đắc nhất"
+                    android:text="Top phim yêu thích"
                     android:textColor="#0F172A"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -574,252 +600,30 @@
                     app:drawableTint="#E11D48" />
 
                 <TextView
+                    android:id="@+id/tvFavoriteMoviesSubtitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Đã xếp hạng 5 sao"
+                    android:text="Điểm đánh giá chung"
                     android:textColor="#64748B"
-                    android:textSize="11.5sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- 3 poster phim ngang -->
+            <!-- Danh sách poster phim yêu thích động (nhấn vào mở chi tiết phim) -->
             <LinearLayout
+                android:id="@+id/layoutFavoriteMoviesRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:baselineAligned="false"
-                android:orientation="horizontal">
+                android:orientation="horizontal" />
 
-                <!-- Phim 1: Hành Tinh Cát 2 -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <androidx.cardview.widget.CardView
-                        android:layout_width="match_parent"
-                        android:layout_height="148dp"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="1dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="Hành Tinh Cát 2"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/poster_hanh_tinh_cat_2" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#CC0F172A"
-                                android:paddingHorizontal="5dp"
-                                android:paddingVertical="2dp"
-                                android:text="T16"
-                                android:textColor="@android:color/white"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|end"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#E60F172A"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="2dp"
-                                android:text="9.8"
-                                android:textColor="#FACC15"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-                    </androidx.cardview.widget.CardView>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Hành Tinh Cát 2"
-                        android:textColor="#0F172A"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Denis Villeneuve"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <!-- Phim 2: Oppenheimer -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="3dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <androidx.cardview.widget.CardView
-                        android:layout_width="match_parent"
-                        android:layout_height="148dp"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="1dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="Oppenheimer"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/poster_oppenheimer" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#CC0F172A"
-                                android:paddingHorizontal="5dp"
-                                android:paddingVertical="2dp"
-                                android:text="T18"
-                                android:textColor="@android:color/white"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|end"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#E60F172A"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="2dp"
-                                android:text="9.5"
-                                android:textColor="#FACC15"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-                    </androidx.cardview.widget.CardView>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Oppenheimer"
-                        android:textColor="#0F172A"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Christopher Nolan"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <!-- Phim 3: Inception (dùng tạm poster_oppenheimer nếu chưa có poster_inception trong res/drawable) -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <androidx.cardview.widget.CardView
-                        android:layout_width="match_parent"
-                        android:layout_height="148dp"
-                        app:cardCornerRadius="12dp"
-                        app:cardElevation="1dp">
-
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="Inception"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/poster_ke_trom_giac_mo" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#CC0F172A"
-                                android:paddingHorizontal="5dp"
-                                android:paddingVertical="2dp"
-                                android:text="T16"
-                                android:textColor="@android:color/white"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="bottom|end"
-                                android:layout_margin="6dp"
-                                android:background="@drawable/bg_rounded_icon"
-                                android:backgroundTint="#E60F172A"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="2dp"
-                                android:text="9.9"
-                                android:textColor="#FACC15"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </FrameLayout>
-                    </androidx.cardview.widget.CardView>
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Inception"
-                        android:textColor="#0F172A"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="Kẻ Trộm Giấc Mơ"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Card cộng đồng điện ảnh văn minh -->
+            <!-- Card thông điệp cộng đồng (ẩn nếu người dùng chưa thiết lập thông điệp) -->
             <androidx.cardview.widget.CardView
+                android:id="@+id/cardCommunityMessage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:visibility="gone"
                 app:cardBackgroundColor="#EEF2FF"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp">
@@ -836,7 +640,7 @@
                         android:layout_height="34dp"
                         android:background="@drawable/bg_rounded_icon"
                         android:backgroundTint="#E0E7FF"
-                        android:contentDescription="Cộng đồng văn minh"
+                        android:contentDescription="Thông điệp cộng đồng"
                         android:padding="7dp"
                         android:src="@drawable/ic_group"
                         app:tint="#4F46E5" />
@@ -849,32 +653,36 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvCommunityTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Cộng đồng điện ảnh văn minh"
+                            android:text="Thông điệp cộng đồng"
                             android:textColor="#0F172A"
                             android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/tvCommunityMessage"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Bảo Long cam kết không spoil nội dung phim và đúng giờ khi xem chung."
+                            android:text=""
                             android:textColor="#475569"
-                            android:textSize="11sp" />
+                            android:textSize="11.5sp" />
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- Nút gửi lời mời kết bạn -->
+            <!-- Nút hành động kết bạn -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSendFriendRequest"
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
                 android:layout_marginTop="16dp"
                 android:backgroundTint="#5B3DF5"
-                android:text="Gửi lời mời kết bạn"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="Kết bạn"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"
@@ -884,14 +692,15 @@
                 app:iconGravity="textStart"
                 app:iconTint="@android:color/white" />
 
-            <!-- Lưu ý dưới nút -->
+            <!-- Chú thích động theo trạng thái quan hệ -->
             <TextView
+                android:id="@+id/tvFriendActionNotice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:text="Chỉ có thể trò chuyện và rủ xem phim sau khi cả hai đồng ý kết bạn."
-                android:textColor="#94A3B8"
+                android:textColor="#64748B"
                 android:textSize="11sp" />
         </LinearLayout>
     </ScrollView>

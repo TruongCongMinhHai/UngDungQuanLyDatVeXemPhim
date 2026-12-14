@@ -31,7 +31,8 @@ object CineConnectStateManager {
         val bio: String,
         val isOnline: Boolean = false,
         val onlineStatusText: String = "Hoạt động gần đây",
-        val favoriteMovies: List<String> = listOf("Hành Tinh Cát 2", "Oppenheimer", "Kẻ Trộm Giấc Mơ"),
+        val favoriteMovies: List<String> = emptyList(),
+        val shareFreeSchedule: Boolean = false,
         val apiUserId: Int = 0,
         var connectionId: Int? = null
     )
@@ -90,7 +91,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.FRIEND,
                 bio = "Mê phim viễn tưởng và rạp IMAX. Thích thảo luận cốt truyện sâu sau phim.",
                 isOnline = true,
-                onlineStatusText = "Đang hoạt động"
+                onlineStatusText = "Đang hoạt động",
+                favoriteMovies = listOf("Hành Tinh Cát: Phần 2", "Oppenheimer", "Kẻ Trộm Giấc Mơ"),
+                shareFreeSchedule = true
             ),
             CineUser(
                 id = "user_02",
@@ -108,7 +111,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.FRIEND,
                 bio = "Thích phim tình cảm nhẹ nhàng, hoạt hình cuối tuần cùng bạn bè.",
                 isOnline = true,
-                onlineStatusText = "Đang hoạt động"
+                onlineStatusText = "Đang hoạt động",
+                favoriteMovies = listOf("Những Mảnh Ghép Cảm Xúc 2", "Vùng Đất Linh Hồn", "Mai"),
+                shareFreeSchedule = true
             ),
             CineUser(
                 id = "user_03",
@@ -198,7 +203,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.REQUEST_RECEIVED,
                 bio = "Mê phim viễn tưởng & rạp IMAX cuối tuần. Thích thảo luận cốt truyện sau phim!",
                 isOnline = true,
-                onlineStatusText = "Đang hoạt động"
+                onlineStatusText = "Đang hoạt động",
+                favoriteMovies = listOf("Vùng Đất Linh Hồn", "Những Mảnh Ghép Cảm Xúc 2", "Hành Tinh Cát: Phần 2"),
+                shareFreeSchedule = true
             ),
             CineUser(
                 id = "user_08",
@@ -216,7 +223,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.REQUEST_RECEIVED,
                 bio = "Thường xem phim bom tấn hành động rạp Bitexco, tìm bạn đi xem cùng để rủ nhau bàn luận kỹ xảo.",
                 isOnline = true,
-                onlineStatusText = "Đang hoạt động"
+                onlineStatusText = "Đang hoạt động",
+                favoriteMovies = listOf("Deadpool & Wolverine", "Hành Tinh Cát: Phần 2", "Kẻ Trộm Giấc Mơ"),
+                shareFreeSchedule = false
             ),
             CineUser(
                 id = "user_09",
@@ -252,7 +261,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.NOT_CONNECTED,
                 bio = "Thích xem phim cuối tuần ở phòng chiếu IMAX, mê phim viễn tưởng và thảo luận chi tiết plot twist sau phim.",
                 isOnline = true,
-                onlineStatusText = "Đang hoạt động"
+                onlineStatusText = "Đang hoạt động",
+                favoriteMovies = listOf("Hành Tinh Cát: Phần 2", "Oppenheimer", "Kẻ Trộm Giấc Mơ"),
+                shareFreeSchedule = true
             ),
             CineUser(
                 id = "user_11",
@@ -270,7 +281,9 @@ object CineConnectStateManager {
                 status = ConnectionStatus.NOT_CONNECTED,
                 bio = "Tín đồ phim của đạo diễn Christopher Nolan và Denis Villeneuve.",
                 isOnline = false,
-                onlineStatusText = "Hoạt động 3 giờ trước"
+                onlineStatusText = "Hoạt động 3 giờ trước",
+                favoriteMovies = listOf("Oppenheimer", "Kẻ Trộm Giấc Mơ", "Hành Tinh Cát: Phần 2"),
+                shareFreeSchedule = false
             )
         )
 
@@ -294,6 +307,17 @@ object CineConnectStateManager {
         )
     }
 
+    fun getUserByIdOrName(apiUserId: Int, userName: String?): CineUser? {
+        if (apiUserId > 0) {
+            allUsers.values.firstOrNull { it.apiUserId == apiUserId }?.let { return it }
+        }
+        if (!userName.isNullOrBlank()) {
+            allUsers[userName]?.let { return it }
+            allUsers.values.firstOrNull { it.name.equals(userName, ignoreCase = true) }?.let { return it }
+        }
+        return null
+    }
+
     fun getUser(name: String): CineUser {
         return allUsers[name] ?: CineUser(
             id = "user_default_${name.hashCode()}",
@@ -301,15 +325,17 @@ object CineConnectStateManager {
             handle = name.lowercase().replace(" ", "_"),
             age = 22,
             avatarRes = R.drawable.ic_person,
-            favoriteCinema = "CineNow Landmark 81",
-            watchedTickets = 10,
-            genres = listOf("Điện ảnh"),
-            matchPercent = 85,
-            genreScore = 85,
-            formatScore = 85,
-            timeScore = 85,
+            favoriteCinema = "",
+            watchedTickets = 0,
+            genres = emptyList(),
+            matchPercent = 0,
+            genreScore = 0,
+            formatScore = 0,
+            timeScore = 0,
             status = ConnectionStatus.NOT_CONNECTED,
-            bio = "Người yêu điện ảnh tại CineNow."
+            bio = "",
+            favoriteMovies = emptyList(),
+            shareFreeSchedule = false
         )
     }
 
@@ -384,20 +410,21 @@ object CineConnectStateManager {
                     id = "api_user_${dto.maNguoiDung}",
                     name = dto.hoTen,
                     handle = dto.tenTaiKhoan ?: "user_${dto.maNguoiDung}",
-                    age = 22,
+                    age = 0,
                     avatarRes = avatarRes,
-                    favoriteCinema = "CineNow Quận 1",
-                    watchedTickets = 12,
-                    genres = dto.theLoaiYeuThich.ifEmpty { listOf("Điện ảnh", dto.tenHang) },
+                    favoriteCinema = "",
+                    watchedTickets = 0,
+                    genres = dto.theLoaiYeuThich,
                     matchPercent = dto.matchPercent,
                     genreScore = dto.matchPercent,
-                    formatScore = dto.matchPercent,
-                    timeScore = dto.matchPercent,
+                    formatScore = 0,
+                    timeScore = 0,
                     status = mappedStatus,
-                    bio = dto.tieuSu ?: "Thành viên ${dto.tenHang} trên CineConnect (API thật).",
+                    bio = dto.tieuSu?.trim().orEmpty(),
                     isOnline = true,
                     onlineStatusText = "Đồng bộ API",
-                    favoriteMovies = dto.phimMuonXem.ifEmpty { listOf("Dune: Hành Tinh Cát - Phần Hai") },
+                    favoriteMovies = dto.phimMuonXem,
+                    shareFreeSchedule = false,
                     apiUserId = dto.maNguoiDung,
                     connectionId = dto.maKetNoi
                 )
