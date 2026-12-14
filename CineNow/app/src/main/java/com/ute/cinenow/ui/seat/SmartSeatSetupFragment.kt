@@ -318,6 +318,17 @@ class SmartSeatSetupFragment : Fragment() {
         if (!movieTitle.isNullOrBlank()) {
             args.putString(MovieDetailFragment.ARG_MOVIE_TITLE, movieTitle)
         }
+        // Chuyển tiếp đầy đủ thông tin suất chiếu từ ShowtimeFragment sang SeatSelectionFragment
+        listOf("showtime", "cinema", "cinemaFull", "roomName", "dateLabel", "format").forEach { key ->
+            val v = arguments?.getString(key)
+            if (!v.isNullOrBlank()) {
+                args.putString(key, v)
+            }
+        }
+        val showtimeId = arguments?.getInt("arg_showtime_id", 0) ?: 0
+        if (showtimeId > 0) {
+            args.putInt("arg_showtime_id", showtimeId)
+        }
 
         try {
             findNavController().navigate(R.id.seatSelectionFragment, args)

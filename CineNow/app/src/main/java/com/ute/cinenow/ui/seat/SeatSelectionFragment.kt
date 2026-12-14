@@ -11,12 +11,17 @@ import android.widget.TextView
 import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentSeatSelectionBinding
+import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -31,12 +36,23 @@ class SeatSelectionFragment : Fragment() {
     private var _binding: FragmentSeatSelectionBinding? = null
     private val binding get() = _binding!!
 
-    // Dữ liệu ghế từ MockSeatRepository (đã cập nhật VIP D4..D7, E4..E7, F4..F7, G4..G7)
-    private val allSeatsMap: Map<String, Seat> by lazy {
-        MockSeatRepository.getSeats().associateBy { it.seatId }
-    }
+    // Bản đồ ghế hiện tại (mặc định MockSeatRepository, sẽ cập nhật bằng API thật khi có arg_showtime_id > 0)
+    private var allSeatsMap: MutableMap<String, Seat> =
+        MockSeatRepository.getSeats().associateBy { it.seatId }.toMutableMap()
+    private var usingLiveApi: Boolean = false
+    private var isHoldingSeats: Boolean = false
 
-    // Nhóm ghế ban đầu do SmartSeat gợi ý (dùng để khôi phục chính xác)
+    // Thông tin suất chiếu nhận từ ShowtimeFragment -> SmartSeatSetupFragment
+    private var showtimeId: Int = 0
+    private var movieTitle: String = "Hành Tinh Cát: Phần 2"
+    private var showTimeText: String = "16:45"
+    private var cinemaShortText: String = "Landmark 81"
+    private var cinemaFullText: String = "CineNow Landmark 81"
+    private var roomNameText: String = "Phòng 03"
+    private var dateLabelText: String = "Hôm nay"
+    private var formatText: String = "IMAX 2D"
+
+    // Nhóm ghế ban đầu do SmartSeat gợi ý (chỉ gợi ý cục bộ, không giả lập giữ ghế server)
     private var initialSuggestedSeats: List<Seat> = emptyList()
     // Danh sách ghế đang được người dùng chọn
     private val selectedSeats = mutableListOf<Seat>()
@@ -51,18 +67,31 @@ class SeatSelectionFragment : Fragment() {
         val args = arguments
         useSmartSuggestion = args?.getBoolean(ARG_USE_SMART_SUGGESTION, false) ?: false
 
+        @Suppress("DEPRECATION")
         val passedPref = args?.getSerializable(ARG_SEAT_PREFERENCE) as? SeatPreference
+        @Suppress("DEPRECATION")
         val passedSuggestion = args?.getSerializable(ARG_SEAT_SUGGESTION) as? SeatSuggestion
 
         peopleCount = passedPref?.numberOfPeople ?: (args?.getInt(ARG_PEOPLE_COUNT, 1) ?: 1).coerceIn(1, 6)
         seatPreference = passedPref ?: SeatPreference(numberOfPeople = peopleCount)
         seatSuggestion = passedSuggestion
 
+        showtimeId = args?.getInt("arg_showtime_id", 0) ?: 0
+        val passedTitle = args?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
+        val movieDetail = MovieDetailSamples.find(passedTitle)
+        movieTitle = passedTitle?.takeIf { it.isNotBlank() } ?: movieDetail.title.ifBlank { "Hành Tinh Cát: Phần 2" }
+        showTimeText = args?.getString("showtime")?.takeIf { it.isNotBlank() } ?: "16:45"
+        cinemaShortText = args?.getString("cinema")?.takeIf { it.isNotBlank() } ?: "Landmark 81"
+        cinemaFullText = args?.getString("cinemaFull")?.takeIf { it.isNotBlank() } ?: cinemaShortText
+        roomNameText = args?.getString("roomName")?.takeIf { it.isNotBlank() } ?: "Phòng 03"
+        dateLabelText = args?.getString("dateLabel")?.takeIf { it.isNotBlank() } ?: "Hôm nay"
+        formatText = args?.getString("format")?.takeIf { it.isNotBlank() } ?: "IMAX 2D"
+
         if (useSmartSuggestion) {
             if (passedSuggestion != null && passedSuggestion.isSuccess) {
                 initialSuggestedSeats = passedSuggestion.seats
             } else {
-                val suggestion = SmartSeatAlgorithm.findBestSeats(seatPreference, MockSeatRepository.getSeats())
+                val suggestion = SmartSeatAlgorithm.findBestSeats(seatPreference, allSeatsMap.values.toList())
                 seatSuggestion = suggestion
                 initialSuggestedSeats = suggestion.seats
             }
@@ -87,15 +116,93 @@ class SeatSelectionFragment : Fragment() {
         setupSeatClickListeners()
         setupActions()
         refreshSeatUI()
+        loadLiveSeatMapFromApi()
     }
 
     private fun setupMovieInfo() {
-        val movieTitleArg = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
-        val movieDetail = MovieDetailSamples.find(movieTitleArg)
-        val displayTitle = movieDetail.title.ifBlank {
-            movieTitleArg ?: "Hành Tinh Cát: Phần 2"
+        binding.cineHeader.onBackClick = {
+            try {
+                findNavController().popBackStack()
+            } catch (_: Exception) {
+                parentFragmentManager.popBackStack()
+            }
         }
-        binding.tvShowtimeInfo.text = "16:45 • $displayTitle • IMAX 2D"
+        binding.tvRoomTitle.text = "• Sơ đồ $roomNameText"
+        binding.tvShowtimeInfo.text = "$showTimeText • $movieTitle • $formatText • $cinemaShortText"
+    }
+
+    private fun loadLiveSeatMapFromApi(clearCurrentSelection: Boolean = false) {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                // Nếu màn trước chưa truyền arg_showtime_id, tự dò suất MO_BAN đầu tiên qua GET /api/showtimes
+                if (showtimeId <= 0) {
+                    val catalogApi = ApiClient.service<CatalogApiService>(ctx)
+                    val stResp = catalogApi.getShowtimes()
+                    val openList = stResp.body()?.data.orEmpty().filter {
+                        it.trangThai.equals("MO_BAN", ignoreCase = true)
+                    }
+                    val picked = openList.firstOrNull {
+                        it.tenPhim.contains(movieTitle, ignoreCase = true) ||
+                            movieTitle.contains(it.tenPhim, ignoreCase = true)
+                    } ?: openList.firstOrNull()
+                    if (picked != null) {
+                        showtimeId = picked.maSuatChieu
+                    }
+                }
+                if (showtimeId <= 0) return@launch
+
+                val seatApi = ApiClient.service<SeatApiService>(ctx)
+                val response = seatApi.getShowtimeSeats(showtimeId)
+                if (!isAdded || _binding == null) return@launch
+
+                val data = response.body()?.data
+                if (!response.isSuccessful || data == null || data.seats.isEmpty()) {
+                    return@launch
+                }
+
+                usingLiveApi = true
+                movieTitle = data.tenPhim.ifBlank { movieTitle }
+                roomNameText = data.tenPhong.ifBlank { roomNameText }
+                formatText = data.tenDinhDang.ifBlank { formatText }
+                cinemaFullText = data.tenRap.ifBlank { cinemaFullText }
+                cinemaShortText = data.tenNgan.ifBlank { cinemaShortText }
+                showTimeText = data.gioBatDau.take(5).ifBlank { showTimeText }
+                binding.tvRoomTitle.text = "• Sơ đồ $roomNameText (${data.soGheTrong}/${data.tongSoGhe} ghế trống)"
+                binding.tvShowtimeInfo.text = "$showTimeText • $movieTitle • $formatText • $cinemaShortText"
+
+                val domainSeats = SeatApiMapper.toDomainSeats(data)
+                allSeatsMap = domainSeats.associateBy { it.seatId }.toMutableMap()
+
+                if (clearCurrentSelection) {
+                    selectedSeats.clear()
+                } else {
+                    // Đồng bộ lại các ghế đang chọn với dữ liệu thật; bỏ những ghế không còn AVAILABLE
+                    val refreshedSelection = selectedSeats.mapNotNull { old ->
+                        val updated = allSeatsMap[old.seatId]
+                        if (updated != null && updated.status == SeatStatus.AVAILABLE) updated else null
+                    }
+                    selectedSeats.clear()
+                    selectedSeats.addAll(refreshedSelection)
+                }
+
+                // Nếu bật SmartSeat: chạy lại gợi ý cục bộ trên sơ đồ ghế thật từ server
+                if (useSmartSuggestion) {
+                    val liveSuggestion = SmartSeatAlgorithm.findBestSeats(seatPreference, domainSeats)
+                    seatSuggestion = liveSuggestion
+                    initialSuggestedSeats = if (liveSuggestion.isSuccess) liveSuggestion.seats else emptyList()
+                    if (selectedSeats.isEmpty() && initialSuggestedSeats.isNotEmpty()) {
+                        selectedSeats.addAll(initialSuggestedSeats)
+                    }
+                    setupSuggestionModeUI()
+                }
+
+                refreshSeatUI()
+            } catch (_: Exception) {
+                // Giữ nguyên dữ liệu MockSeatRepository khi server chưa chạy / offline
+                usingLiveApi = false
+            }
+        }
     }
 
     private fun setupSuggestionModeUI() {
@@ -115,7 +222,6 @@ class SeatSelectionFragment : Fragment() {
     }
 
     private fun setupActions() {
-        // Nút Khôi phục về nhóm ghế SmartSeat ban đầu
         binding.btnResetSeats.setOnClickListener {
             if (initialSuggestedSeats.isEmpty()) {
                 showCineMessage("Không có ghế gợi ý để khôi phục")
@@ -127,8 +233,9 @@ class SeatSelectionFragment : Fragment() {
             showCineMessage("Đã khôi phục nhóm ghế SmartSeat ban đầu")
         }
 
-        // Nút Tiếp tục đặt vé
         binding.btnContinueCheckout.setOnClickListener {
+            if (isHoldingSeats) return@setOnClickListener
+
             if (selectedSeats.isEmpty()) {
                 showCineMessage("Vui lòng chọn ghế trước khi tiếp tục")
                 return@setOnClickListener
@@ -139,25 +246,103 @@ class SeatSelectionFragment : Fragment() {
                 return@setOnClickListener
             }
 
-            val sortedSeats = selectedSeats.sortedBy { it.seatId }
-            val seatCodes = ArrayList(sortedSeats.map { it.seatId })
-            val totalPrice = sortedSeats.sumOf { it.price }
+            val sortedSeats = selectedSeats.sortedWith(compareBy<Seat> { it.positionY }.thenBy { it.positionX })
+            val ctx = context ?: return@setOnClickListener
+            val tokenManager = TokenManager(ctx)
+            val apiSeatIds = sortedSeats.map { it.apiSeatId }.filter { it > 0 }
 
-            val movieTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
-                ?: "Hành Tinh Cát: Phần 2"
+            val canHoldOnServer = usingLiveApi
+                && showtimeId > 0
+                && tokenManager.isLoggedIn()
+                && apiSeatIds.size == sortedSeats.size
 
-            val reviewArgs = bundleOf(
-                MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
-                "arg_showtime_info" to "16:45 • IMAX 2D",
-                "arg_selected_seats" to seatCodes,
-                "arg_total_price" to totalPrice
-            )
-
-            try {
-                findNavController().navigate(R.id.bookingReviewFragment, reviewArgs)
-            } catch (e: Exception) {
-                showCineMessage("Chuyển sang màn hình kiểm tra đặt vé")
+            if (!canHoldOnServer) {
+                navigateToBookingReview(sortedSeats, holdSessionId = null, holdExpiresAt = null)
+                return@setOnClickListener
             }
+
+            // Gọi POST /api/seat-holds để khóa ghế thật trên server trước khi sang BookingReview
+            isHoldingSeats = true
+            binding.btnContinueCheckout.isEnabled = false
+
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val seatApi = ApiClient.service<SeatApiService>(ctx)
+                    val resp = seatApi.createSeatHold(
+                        SeatHoldRequestDto(
+                            maSuatChieu = showtimeId,
+                            maGheNgois = apiSeatIds,
+                            holdMinutes = 10
+                        )
+                    )
+                    if (!isAdded || _binding == null) return@launch
+
+                    isHoldingSeats = false
+                    binding.btnContinueCheckout.isEnabled = true
+
+                    if (resp.isSuccessful && resp.body()?.data != null) {
+                        val holdData = resp.body()!!.data!!
+                        showCineMessage("Đã giữ ghế tạm trong 10 phút", subtitle = sortedSeats.joinToString(", ") { it.seatId })
+                        navigateToBookingReview(
+                            sortedSeats = sortedSeats,
+                            holdSessionId = holdData.maPhienGiu,
+                            holdExpiresAt = holdData.thoiGianHetHan
+                        )
+                    } else if (resp.code() == 409) {
+                        val conflictMsg = SeatApiMapper.extractErrorMessage(
+                            resp,
+                            "Ghế vừa có người khác giữ hoặc đặt trước. Đang tải lại sơ đồ ghế."
+                        )
+                        showCineMessage("Ghế không còn trống", subtitle = conflictMsg)
+                        loadLiveSeatMapFromApi(clearCurrentSelection = true)
+                    } else {
+                        val errMsg = SeatApiMapper.extractErrorMessage(
+                            resp,
+                            "Không thể giữ ghế (HTTP ${resp.code()})."
+                        )
+                        showCineMessage("Giữ ghế thất bại", subtitle = errMsg)
+                    }
+                } catch (_: Exception) {
+                    if (!isAdded || _binding == null) return@launch
+                    isHoldingSeats = false
+                    binding.btnContinueCheckout.isEnabled = true
+                    showCineMessage("Mất kết nối API", subtitle = "Chuyển tiếp ở chế độ cục bộ")
+                    navigateToBookingReview(sortedSeats, holdSessionId = null, holdExpiresAt = null)
+                }
+            }
+        }
+    }
+
+    private fun navigateToBookingReview(
+        sortedSeats: List<Seat>,
+        holdSessionId: String?,
+        holdExpiresAt: String?
+    ) {
+        val seatCodes = ArrayList(sortedSeats.map { it.seatId })
+        val seatApiIds = ArrayList(sortedSeats.map { it.apiSeatId }.filter { it > 0 })
+        val totalPrice = sortedSeats.sumOf { it.price }
+
+        val reviewArgs = bundleOf(
+            MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
+            "showtime" to showTimeText,
+            "cinema" to cinemaShortText,
+            "cinemaFull" to cinemaFullText,
+            "roomName" to roomNameText,
+            "dateLabel" to dateLabelText,
+            "format" to formatText,
+            "arg_showtime_id" to showtimeId,
+            "arg_showtime_info" to "$showTimeText • $formatText",
+            "arg_selected_seats" to seatCodes,
+            "arg_selected_seat_ids" to seatApiIds,
+            "arg_total_price" to totalPrice,
+            "arg_hold_session_id" to holdSessionId,
+            "arg_hold_expires_at" to holdExpiresAt
+        )
+
+        try {
+            findNavController().navigate(R.id.bookingReviewFragment, reviewArgs)
+        } catch (_: Exception) {
+            showCineMessage("Chuyển sang màn hình kiểm tra đặt vé")
         }
     }
 
@@ -165,12 +350,20 @@ class SeatSelectionFragment : Fragment() {
         val seatMap = buildSeatViewMap()
 
         for ((seatId, holder) in seatMap) {
-            val seatData = allSeatsMap[seatId] ?: continue
-
             holder.container.setOnClickListener {
+                val seatData = allSeatsMap[seatId]
+                if (seatData == null) {
+                    showCineMessage("Ghế $seatId không thuộc phòng chiếu này")
+                    return@setOnClickListener
+                }
+
                 when (seatData.status) {
                     SeatStatus.BOOKED -> {
                         showCineMessage("Ghế $seatId đã được đặt trước")
+                        return@setOnClickListener
+                    }
+                    SeatStatus.HELD -> {
+                        showCineMessage("Ghế $seatId đang được người khác giữ tạm")
                         return@setOnClickListener
                     }
                     SeatStatus.BLOCKED -> {
@@ -199,6 +392,8 @@ class SeatSelectionFragment : Fragment() {
     private fun refreshSeatUI() {
         val bookedBgColor = "#CBD5E1".toColorInt()
         val bookedTextColor = "#94A3B8".toColorInt()
+        val heldBgColor = "#FEF3C7".toColorInt()
+        val heldTextColor = "#B45309".toColorInt()
         val selectedBgColor = "#5850EC".toColorInt()
         val selectedTextColor = "#FFFFFF".toColorInt()
         val vipBgColor = "#EDE9FE".toColorInt()
@@ -208,8 +403,27 @@ class SeatSelectionFragment : Fragment() {
 
         val seatMap = buildSeatViewMap()
 
+        // Ẩn hẳn các hàng (VD: G, H) không có ghế trong sơ đồ phòng từ API để tránh dư nhãn hàng trống
+        for (rowChar in 'A'..'H') {
+            val rowHasSeats = !usingLiveApi || allSeatsMap.keys.any {
+                it.length >= 2 && it[0].equals(rowChar, ignoreCase = true)
+            }
+            val rowContainer = seatMap["${rowChar}1"]?.container?.parent as? View
+            rowContainer?.visibility = if (rowHasSeats) View.VISIBLE else View.GONE
+        }
+
         for ((seatId, holder) in seatMap) {
-            val seat = allSeatsMap[seatId] ?: continue
+            val seat = allSeatsMap[seatId]
+            if (seat == null) {
+                // Phòng chiếu API (VD: 48 ghế A-F x 1-8) không có cột 9-10 -> dùng GONE để các ghế còn lại tự căn giữa gọn gàng
+                holder.container.visibility = if (usingLiveApi) View.GONE else View.VISIBLE
+                holder.container.isEnabled = !usingLiveApi
+                continue
+            }
+
+            holder.container.visibility = View.VISIBLE
+            holder.container.isEnabled = true
+
             val colNumber = seat.number.toString()
             val isSelected = selectedSeats.any { it.seatId == seatId }
             val isVip = seat.seatType == SeatType.VIP
@@ -221,6 +435,12 @@ class SeatSelectionFragment : Fragment() {
                     holder.label.setTextColor(bookedTextColor)
                     holder.star.visibility = View.GONE
                 }
+                seat.status == SeatStatus.HELD -> {
+                    holder.label.text = "⏳"
+                    holder.container.backgroundTintList = ColorStateList.valueOf(heldBgColor)
+                    holder.label.setTextColor(heldTextColor)
+                    holder.star.visibility = View.GONE
+                }
                 isSelected -> {
                     holder.label.text = colNumber
                     holder.container.backgroundTintList = ColorStateList.valueOf(selectedBgColor)
@@ -228,14 +448,12 @@ class SeatSelectionFragment : Fragment() {
                     holder.star.visibility = if (isVip) View.VISIBLE else View.GONE
                 }
                 isVip -> {
-                    // Đúng 16 ghế VIP (D4..D7, E4..E7, F4..F7, G4..G7)
                     holder.label.text = colNumber
                     holder.container.backgroundTintList = ColorStateList.valueOf(vipBgColor)
                     holder.label.setTextColor(vipTextColor)
                     holder.star.visibility = View.VISIBLE
                 }
                 else -> {
-                    // Tất cả ghế còn lại là Standard
                     holder.label.text = colNumber
                     holder.container.backgroundTintList = ColorStateList.valueOf(standardBgColor)
                     holder.label.setTextColor(standardTextColor)
@@ -258,7 +476,7 @@ class SeatSelectionFragment : Fragment() {
             return
         }
 
-        val sorted = selectedSeats.sortedBy { it.seatId }
+        val sorted = selectedSeats.sortedWith(compareBy<Seat> { it.positionY }.thenBy { it.positionX })
         val seatNames = sorted.joinToString(", ") { it.seatId }
         val vipCount = sorted.count { it.seatType == SeatType.VIP }
         val stdCount = sorted.count { it.seatType == SeatType.STANDARD }
@@ -274,7 +492,8 @@ class SeatSelectionFragment : Fragment() {
         binding.tvSmartSeatReason.text = if (sorted.size < peopleCount) {
             "⚠️ Còn thiếu ${peopleCount - sorted.size} ghế theo yêu cầu (Cần chọn đủ $peopleCount ghế)."
         } else {
-            "✓ Đã chọn đủ ${sorted.size} ghế tại phòng chiếu 03 IMAX."
+            val modeLabel = if (usingLiveApi) "dữ liệu API thật" else "chế độ cục bộ"
+            "✓ Đã chọn đủ ${sorted.size} ghế tại $roomNameText ($formatText • $modeLabel)."
         }
 
         val totalAmount = sorted.sumOf { it.price }
