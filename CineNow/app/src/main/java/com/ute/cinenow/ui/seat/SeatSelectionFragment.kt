@@ -58,6 +58,7 @@ class SeatSelectionFragment : Fragment() {
     private val selectedSeats = mutableListOf<Seat>()
 
     private var useSmartSuggestion: Boolean = false
+    private var userManuallyEditedSeats: Boolean = false
     private var seatPreference: SeatPreference = SeatPreference()
     private var seatSuggestion: SeatSuggestion? = null
     private var peopleCount: Int = 1
@@ -186,13 +187,18 @@ class SeatSelectionFragment : Fragment() {
                     selectedSeats.addAll(refreshedSelection)
                 }
 
-                // Nếu bật SmartSeat: chạy lại gợi ý cục bộ trên sơ đồ ghế thật từ server
+                // Nếu bật SmartSeat: chạy lại gợi ý trên sơ đồ ghế thật từ server và áp dụng ngay nếu người dùng chưa tự đổi ghế
                 if (useSmartSuggestion) {
                     val liveSuggestion = SmartSeatAlgorithm.findBestSeats(seatPreference, domainSeats)
                     seatSuggestion = liveSuggestion
                     initialSuggestedSeats = if (liveSuggestion.isSuccess) liveSuggestion.seats else emptyList()
-                    if (selectedSeats.isEmpty() && initialSuggestedSeats.isNotEmpty()) {
-                        selectedSeats.addAll(initialSuggestedSeats)
+                    if (!userManuallyEditedSeats) {
+                        selectedSeats.clear()
+                        if (initialSuggestedSeats.isNotEmpty()) {
+                            selectedSeats.addAll(initialSuggestedSeats)
+                        } else if (liveSuggestion.reason.isNotBlank()) {
+                            showCineMessage(liveSuggestion.reason)
+                        }
                     }
                     setupSuggestionModeUI()
                 }
@@ -371,6 +377,7 @@ class SeatSelectionFragment : Fragment() {
                         return@setOnClickListener
                     }
                     SeatStatus.AVAILABLE -> {
+                        userManuallyEditedSeats = true
                         val isAlreadySelected = selectedSeats.any { it.seatId == seatId }
 
                         if (isAlreadySelected) {

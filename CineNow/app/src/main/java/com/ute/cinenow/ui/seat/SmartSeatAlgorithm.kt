@@ -3,19 +3,30 @@ package com.ute.cinenow.ui.seat
 import kotlin.math.abs
 
 /**
- * Thuật toán SmartSeat tự động tìm nhóm ghế tối ưu
+ * Thuật toán SmartSeat tự động tìm nhóm ghế tối ưu theo cấu trúc phòng chiếu thực tế
  * Thang điểm 100:
- * - Đúng khu vực mong muốn: tối đa 40 điểm
- * - Gần trung tâm màn hình: tối đa 30 điểm
- * - Không sát góc (cột 1,2 và 9,10): tối đa 15 điểm
- * - Không quá gần màn hình (hàng A, B): tối đa 15 điểm
+ * - Đúng khu vực mong muốn: tối đa 40 điểm (lọc ưu tiên cứng khi khu vực còn đủ ghế)
+ * - Gần trung tâm màn hình (tính động theo số cột & hàng của phòng): tối đa 30 điểm
+ * - Không sát góc: tối đa 15 điểm
+ * - Không quá gần màn hình: tối đa 15 điểm
  */
 object SmartSeatAlgorithm {
+
+    private data class RoomMetrics(
+        val minX: Int,
+        val maxX: Int,
+        val centerCol: Double,
+        val minY: Int,
+        val maxY: Int,
+        val idealY: Double
+    )
 
     private data class ScoredCandidate(
         val seats: List<Seat>,
         val score: Int,
         val colOffset: Double,
+        val rowOffset: Double,
+        val rowY: Int,
         val unmet: List<String>
     )
 
@@ -25,7 +36,7 @@ object SmartSeatAlgorithm {
         // 1. Chỉ lấy ghế AVAILABLE
         val availableSeats = allSeats.filter { it.status == SeatStatus.AVAILABLE }
 
-        // 2. Lọc theo loại ghế
+        // 2. Lọc theo loại ghế (nếu chọn khu vực Ghế đôi nhưng loại ghế để VIP thì vẫn cho fallback hợp lý)
         val candidatePool = when (preference.preferredSeatType) {
             SeatTypePreference.VIP -> availableSeats.filter { it.seatType == SeatType.VIP }
             SeatTypePreference.STANDARD -> availableSeats.filter { it.seatType == SeatType.STANDARD }
@@ -33,13 +44,13 @@ object SmartSeatAlgorithm {
         }
 
         // 3. Tìm nhóm N ghế liền kề
-        val candidateGroups = if (peopleCount == 1) {
+        val allCandidateGroups = if (peopleCount == 1) {
             candidatePool.map { listOf(it) }
         } else {
             findConsecutiveSeatGroups(candidatePool, peopleCount, preference.preferredSeatType)
         }
 
-        if (candidateGroups.isEmpty()) {
+        if (allCandidateGroups.isEmpty()) {
             val typeText = when (preference.preferredSeatType) {
                 SeatTypePreference.VIP -> "ghế VIP"
                 SeatTypePreference.STANDARD -> "ghế thường"
@@ -56,16 +67,27 @@ object SmartSeatAlgorithm {
             )
         }
 
-        // 4. Chấm điểm từng ứng viên
-        val scoredList = candidateGroups.map { group ->
-            scoreCandidate(group, preference)
+        // 3b. Ưu tiên cứng theo khu vực đã chọn: chỉ xét khu vực khác nếu khu vực mong muốn hết ghế
+        val candidateGroups = if (preference.preferredZone != SeatZone.ALL) {
+            val exactZone = allCandidateGroups.filter { it.first().zone == preference.preferredZone }
+            exactZone.ifEmpty { allCandidateGroups }
+        } else {
+            allCandidateGroups
         }
 
-        // 5. Chọn ứng viên có điểm cao nhất
+        val metrics = computeRoomMetrics(allSeats, candidateGroups, preference)
+
+        // 4. Chấm điểm từng ứng viên
+        val scoredList = candidateGroups.map { group ->
+            scoreCandidate(group, preference, metrics)
+        }
+
+        // 5. Chọn ứng viên tốt nhất: điểm cao nhất -> sát trục giữa nhất -> sát hàng tầm mắt nhất -> tránh hàng trên cùng
         val bestCandidate = scoredList.minWithOrNull(
             compareByDescending<ScoredCandidate> { it.score }
                 .thenBy { it.colOffset }
-                .thenBy { candidateEyeLevelPriority(it.seats.first().row) }
+                .thenBy { it.rowOffset }
+                .thenByDescending { it.rowY }
         ) ?: return SeatSuggestion(isSuccess = false, reason = "Không tìm thấy phương án phù hợp")
 
         val matchPercent = bestCandidate.score.coerceIn(0, 100)
@@ -81,6 +103,48 @@ object SmartSeatAlgorithm {
             unmetCriteria = bestCandidate.unmet,
             totalPrice = totalPrice,
             isSuccess = true
+        )
+    }
+
+    private fun computeRoomMetrics(
+        allSeats: List<Seat>,
+        candidateGroups: List<List<Seat>>,
+        preference: SeatPreference
+    ): RoomMetrics {
+        val minX = allSeats.minOfOrNull { it.positionX } ?: 1
+        val maxX = allSeats.maxOfOrNull { it.positionX } ?: 10
+        val minY = allSeats.minOfOrNull { it.positionY } ?: 1
+        val maxY = allSeats.maxOfOrNull { it.positionY } ?: 8
+        val centerCol = (minX + maxX) / 2.0
+
+        val zoneRows = candidateGroups
+            .map { it.first().positionY }
+            .distinct()
+            .sorted()
+
+        val idealY = when (preference.preferredZone) {
+            // Với khu vực trung tâm: chọn hàng giữa/dưới cụm trung tâm (tránh hàng trên cùng gần màn hình)
+            SeatZone.CENTER -> {
+                if (zoneRows.isNotEmpty()) {
+                    val idx = ((zoneRows.size * 2) / 3).coerceIn(0, zoneRows.lastIndex)
+                    zoneRows[idx].toDouble()
+                } else {
+                    minY + (maxY - minY) * 0.6
+                }
+            }
+            SeatZone.FRONT -> (zoneRows.maxOrNull() ?: (minY + 1)).toDouble()
+            SeatZone.BACK -> (zoneRows.minOrNull() ?: maxY).toDouble()
+            SeatZone.COUPLE -> (zoneRows.maxOrNull() ?: maxY).toDouble()
+            SeatZone.ALL -> minY + (maxY - minY) * 0.6
+        }
+
+        return RoomMetrics(
+            minX = minX,
+            maxX = maxX,
+            centerCol = centerCol,
+            minY = minY,
+            maxY = maxY,
+            idealY = idealY
         )
     }
 
@@ -124,7 +188,11 @@ object SmartSeatAlgorithm {
         return groups
     }
 
-    private fun scoreCandidate(seats: List<Seat>, preference: SeatPreference): ScoredCandidate {
+    private fun scoreCandidate(
+        seats: List<Seat>,
+        preference: SeatPreference,
+        metrics: RoomMetrics
+    ): ScoredCandidate {
         val unmet = mutableListOf<String>()
 
         // 1. Đúng khu vực mong muốn (Tối đa 40 điểm)
@@ -146,9 +214,9 @@ object SmartSeatAlgorithm {
             }
         }
 
-        // 2. Gần trung tâm màn hình (Tối đa 30 điểm)
+        // 2. Gần trung tâm màn hình theo kích thước phòng thực tế (Tối đa 30 điểm)
         val avgCol = (seats.first().positionX + seats.last().positionX) / 2.0
-        val colOffset = abs(avgCol - 5.5)
+        val colOffset = abs(avgCol - metrics.centerCol)
 
         val colScore = when {
             colOffset <= 0.6 -> 20
@@ -158,18 +226,21 @@ object SmartSeatAlgorithm {
             else -> 3
         }
 
-        val rowScore = when (firstSeat.row) {
-            "F", "E" -> 10
-            "D", "G" -> 8
-            "C", "H" -> 6
-            "B" -> 4
-            "A" -> 2
-            else -> 5
+        val rowOffset = abs(firstSeat.positionY - metrics.idealY)
+        val rowScore = when {
+            rowOffset <= 0.5 -> 10
+            rowOffset <= 1.2 -> 8
+            rowOffset <= 2.2 -> 6
+            rowOffset <= 3.2 -> 4
+            else -> 2
         }
         val centerScore = colScore + rowScore
 
-        // 3. Không sát góc (Tối đa 15 điểm)
-        val hasCornerSeat = seats.any { it.positionX <= 2 || it.positionX >= 9 }
+        // 3. Không sát góc theo số cột thực tế (Tối đa 15 điểm)
+        val cornerMargin = if (metrics.maxX >= 9) 1 else 0
+        val hasCornerSeat = seats.any {
+            it.positionX <= metrics.minX + cornerMargin || it.positionX >= metrics.maxX - cornerMargin
+        }
         val cornerScore = if (!hasCornerSeat) {
             15
         } else {
@@ -182,7 +253,7 @@ object SmartSeatAlgorithm {
         }
 
         // 4. Không quá gần màn hình (Tối đa 15 điểm)
-        val isFrontRow = seats.any { it.row in listOf("A", "B") }
+        val isFrontRow = seats.any { it.zone == SeatZone.FRONT || it.positionY <= metrics.minY + 1 }
         val frontScore = if (!isFrontRow) {
             15
         } else {
@@ -200,22 +271,10 @@ object SmartSeatAlgorithm {
             seats = seats,
             score = totalScore,
             colOffset = colOffset,
+            rowOffset = rowOffset,
+            rowY = firstSeat.positionY,
             unmet = unmet
         )
-    }
-
-    private fun candidateEyeLevelPriority(row: String): Int {
-        return when (row) {
-            "F" -> 1
-            "E" -> 2
-            "D" -> 3
-            "G" -> 4
-            "C" -> 5
-            "B" -> 6
-            "H" -> 7
-            "A" -> 8
-            else -> 9
-        }
     }
 
     private fun buildReasonText(candidate: ScoredCandidate, preference: SeatPreference): String {
