@@ -165,9 +165,23 @@ class VotingRoomFragment : Fragment() {
             else -> "Mỗi thành viên có 1 phiếu hợp lệ (có thể đổi phim trước khi chốt). Nếu hòa phiếu, trưởng nhóm sẽ chọn phim cuối cùng."
         }
 
-        // Render danh sách phim đề cử động (0..N phim)
+        // Render danh sách phim đề cử động (tối đa 5 phim, cả trưởng nhóm & thành viên đều đề xuất được)
+        val maxNominated = 5
         val movies = detail.danhSachPhimDeCu
-        binding.tvNominatedHeader.text = "Danh sách phim đề cử (${movies.size})"
+        binding.tvNominatedHeader.text = "Danh sách phim đề cử (${movies.size}/$maxNominated)"
+
+        if (isVotingOpen) {
+            binding.btnProposeMovie.visibility = View.VISIBLE
+            if (movies.size >= maxNominated) {
+                binding.btnProposeMovie.text = "Đã đủ $maxNominated/$maxNominated phim"
+                binding.btnProposeMovie.alpha = 0.65f
+            } else {
+                binding.btnProposeMovie.text = "+ Đề xuất phim"
+                binding.btnProposeMovie.alpha = 1f
+            }
+        } else {
+            binding.btnProposeMovie.visibility = View.GONE
+        }
 
         val container = binding.layoutNominatedMoviesContainer
         container.removeAllViews()
@@ -175,7 +189,7 @@ class VotingRoomFragment : Fragment() {
         if (movies.isEmpty()) {
             container.visibility = View.GONE
             binding.cardEmptyNominatedMovies.visibility = View.VISIBLE
-            binding.btnAddNominatedMovie.visibility = if (detail.laTruongPhong && isVotingOpen) View.VISIBLE else View.GONE
+            binding.btnAddNominatedMovie.visibility = if (isVotingOpen) View.VISIBLE else View.GONE
         } else {
             container.visibility = View.VISIBLE
             binding.cardEmptyNominatedMovies.visibility = View.GONE
@@ -405,6 +419,10 @@ class VotingRoomFragment : Fragment() {
             openAddMoviePicker()
         }
 
+        binding.btnProposeMovie.setOnClickListener {
+            openAddMoviePicker()
+        }
+
         binding.btnConfirmVote.setOnClickListener {
             handleConfirmVoteClick()
         }
@@ -559,21 +577,32 @@ class VotingRoomFragment : Fragment() {
 
     private fun openAddMoviePicker() {
         val ctx = context ?: return
+        val detail = currentRoomDetail ?: return
+        if (detail.trangThaiPhong != "DANG_BINH_CHON") {
+            showCineMessage("Phòng đã kết thúc, không thể đề xuất thêm phim")
+            return
+        }
+        val existingIds = detail.danhSachPhimDeCu.map { it.maPhim }.toSet()
+        if (existingIds.size >= 5) {
+            showCineMessage("Mỗi phòng chỉ được tối đa 5 phim đề cử")
+            return
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val catalogApi = ApiClient.service<CatalogApiService>(ctx)
                 val response = catalogApi.getMovies(status = "DANG_CHIEU")
                 if (!isAdded || _binding == null) return@launch
 
-                val movies = response.body()?.data.orEmpty()
+                val movies = response.body()?.data.orEmpty().filter { !existingIds.contains(it.maPhim) }
                 if (movies.isEmpty()) {
-                    showCineMessage("Hiện chưa có phim đang chiếu nào để thêm")
+                    showCineMessage("Tất cả phim đang chiếu đã có trong danh sách đề cử của phòng")
                     return@launch
                 }
 
-                val labels = movies.map { "${it.tenPhim} (${it.phanLoaiTuoi} • ${it.thoiLuongPhut}p)" }.toTypedArray()
+                val labels = movies.map { "${it.tenPhim} (${it.phanLoaiTuoi} • ${it.thoiLuongPhut}p • ★ ${it.diemDanhGiaTB})" }.toTypedArray()
                 AlertDialog.Builder(ctx)
-                    .setTitle("Chọn phim đề cử")
+                    .setTitle("Đề xuất phim vào phòng (${existingIds.size}/5)")
                     .setItems(labels) { _, which ->
                         addNominatedMovie(movies[which].maPhim)
                     }

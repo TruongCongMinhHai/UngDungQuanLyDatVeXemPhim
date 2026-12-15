@@ -435,6 +435,8 @@ public class CineTogetherController : ControllerBase
         [FromBody] AddRoomMovieRequest request,
         CancellationToken cancellationToken)
     {
+        const int maxNominatedMovies = 5;
+
         var userId = GetCurrentUserId();
         if (userId is null)
             return Unauthorized(ApiResponse<RoomDetailDto>.Fail("Phiên đăng nhập không hợp lệ."));
@@ -443,16 +445,27 @@ public class CineTogetherController : ControllerBase
         if (room is null)
             return NotFound(ApiResponse<RoomDetailDto>.Fail("Không tìm thấy phòng xem chung."));
 
-        if (room.MaNguoiDungNo != userId.Value)
+        var isActiveMember = await IsActiveMemberAsync(roomId, userId.Value, cancellationToken);
+        if (!isActiveMember)
             return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponse<RoomDetailDto>.Fail("Chỉ trưởng nhóm mới có quyền thêm phim đề cử."));
+                ApiResponse<RoomDetailDto>.Fail("Chỉ thành viên đang tham gia phòng mới có quyền đề xuất phim."));
 
         if (room.TrangThaiPhong != "DANG_BINH_CHON")
-            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng đã kết thúc, không thể thêm phim đề cử."));
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng đã kết thúc, không thể đề xuất thêm phim."));
 
-        var movieExists = await _db.Phims.AnyAsync(p => p.MaPhim == request.MaPhim, cancellationToken);
-        if (!movieExists)
+        var currentCount = await _db.PhimDeCuPhongs.CountAsync(
+            p => p.MaPhongXemChungNo == roomId,
+            cancellationToken);
+        if (currentCount >= maxNominatedMovies)
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail($"Mỗi phòng chỉ được tối đa {maxNominatedMovies} phim đề cử."));
+
+        var movie = await _db.Phims
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.MaPhim == request.MaPhim, cancellationToken);
+        if (movie is null)
             return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phim được chọn không tồn tại."));
+        if (movie.TrangThaiChieu != "DANG_CHIEU")
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Chỉ có thể đề xuất các phim đang chiếu."));
 
         var alreadyAdded = await _db.PhimDeCuPhongs.AnyAsync(
             p => p.MaPhongXemChungNo == roomId && p.MaPhimNo == request.MaPhim,
@@ -468,7 +481,7 @@ public class CineTogetherController : ControllerBase
         await _db.SaveChangesAsync(cancellationToken);
 
         var detail = await BuildRoomDetailAsync(roomId, userId.Value, cancellationToken);
-        return Ok(ApiResponse<RoomDetailDto>.Ok(detail!, "Đã thêm phim vào danh sách đề cử."));
+        return Ok(ApiResponse<RoomDetailDto>.Ok(detail!, $"Đã đề xuất phim \"{movie.TenPhim}\" vào phòng ({currentCount + 1}/{maxNominatedMovies})."));
     }
 
     // POST /api/rooms/invitations/{inviteId}/accept
@@ -625,6 +638,8 @@ public class CineTogetherController : ControllerBase
         if (request.PhimDeCuIds is { Count: > 0 })
         {
             movieIds = request.PhimDeCuIds.Distinct().ToList();
+            if (movieIds.Count > 5)
+                return BadRequest(ApiResponse<RoomDetailDto>.Fail("Mỗi phòng chỉ được tối đa 5 phim đề cử."));
             var validCount = await _db.Phims.CountAsync(p => movieIds.Contains(p.MaPhim), cancellationToken);
             if (validCount != movieIds.Count)
                 return BadRequest(ApiResponse<RoomDetailDto>.Fail("Danh sách phim đề cử có mã phim không tồn tại."));
