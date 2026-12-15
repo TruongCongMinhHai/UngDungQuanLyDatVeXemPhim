@@ -181,7 +181,7 @@ object TicketDataRepository {
     fun statusLabel(trangThaiVe: String, coHoanTien: Boolean = false): String {
         return when (trangThaiVe.uppercase()) {
             "SAP_XEM" -> "Sắp xem"
-            "DA_DUNG" -> "Đã sử dụng"
+            "DA_SU_DUNG", "DA_DUNG" -> "Đã sử dụng"
             "DA_HUY" -> if (coHoanTien) "Đã hủy (Đã hoàn tiền)" else "Đã hủy"
             else -> trangThaiVe
         }

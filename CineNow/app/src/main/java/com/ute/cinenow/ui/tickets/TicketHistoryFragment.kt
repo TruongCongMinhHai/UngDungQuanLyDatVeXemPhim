@@ -66,7 +66,9 @@ class TicketHistoryFragment : Fragment() {
                     apiLoaded = true
                     allHistoryTickets = response.body()?.data.orEmpty()
 
-                    val usedCount = allHistoryTickets.count { it.trangThaiVe.equals("DA_DUNG", true) }
+                    val usedCount = allHistoryTickets.count {
+                        it.trangThaiVe.equals("DA_SU_DUNG", true) || it.trangThaiVe.equals("DA_DUNG", true)
+                    }
                     val canceledCount = allHistoryTickets.count { it.trangThaiVe.equals("DA_HUY", true) }
                     binding.chipFilterAll.text = "Tất cả (${allHistoryTickets.size})"
                     binding.chipFilterUsed.text = "Đã sử dụng ($usedCount)"
@@ -162,7 +164,7 @@ class TicketHistoryFragment : Fragment() {
             val filtered = allHistoryTickets.filter { ticket ->
                 val matchesStatus = when (currentFilter) {
                     FilterStatus.ALL -> true
-                    FilterStatus.USED -> ticket.trangThaiVe.equals("DA_DUNG", ignoreCase = true)
+                    FilterStatus.USED -> ticket.trangThaiVe.equals("DA_SU_DUNG", ignoreCase = true) || ticket.trangThaiVe.equals("DA_DUNG", ignoreCase = true)
                     FilterStatus.CANCELED -> ticket.trangThaiVe.equals("DA_HUY", ignoreCase = true)
                 }
                 val matchesQuery = query.isEmpty() ||
