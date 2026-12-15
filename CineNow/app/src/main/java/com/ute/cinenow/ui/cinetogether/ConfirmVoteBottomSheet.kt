@@ -12,6 +12,7 @@ import com.ute.cinenow.R
 import com.ute.cinenow.databinding.BottomSheetConfirmVoteBinding
 import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.CineTogetherApiService
+import com.ute.cinenow.network.FinalizeRoomRequest
 import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.tickets.TicketDataRepository
 import com.ute.cinenow.utils.showCineMessage
@@ -124,7 +125,8 @@ class ConfirmVoteBottomSheet : BottomSheetDialogFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val service = ApiClient.service<CineTogetherApiService>(requireContext())
-                val response = service.finalizeRoom(roomId)
+                                val selectedMovieId = arguments?.getInt("selected_movie_id", 0)?.takeIf { it > 0 }
+                val response = service.finalizeRoom(roomId, FinalizeRoomRequest(maPhimChot = selectedMovieId))
                 val body = response.body()
                 if (_binding == null) return@launch
 

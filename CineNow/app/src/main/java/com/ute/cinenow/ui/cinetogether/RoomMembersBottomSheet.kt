@@ -3,12 +3,17 @@ package com.ute.cinenow.ui.cinetogether
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -17,11 +22,10 @@ import com.ute.cinenow.R
 import com.ute.cinenow.databinding.BottomSheetRoomMembersBinding
 import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.CineTogetherApiService
-import com.ute.cinenow.network.InvitableFriendDto
+import com.ute.cinenow.network.RoomMemberItemDto
 import com.ute.cinenow.network.RoomMembersResponseDto
-import com.ute.cinenow.network.SendRoomInvitationRequest
+import com.ute.cinenow.network.SendBatchRoomInvitationsRequest
 import com.ute.cinenow.network.TokenManager
-import com.ute.cinenow.ui.tickets.TicketDataRepository
 import kotlinx.coroutines.launch
 
 class RoomMembersBottomSheet : BottomSheetDialogFragment() {
@@ -30,7 +34,7 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private var roomId: Int = -1
-    private var currentRoomCode: String = "CT-8821"
+    private var currentRoomCode: String = ""
     private var isLeader: Boolean = false
     private var isRoomActive: Boolean = true
 
@@ -47,17 +51,14 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         roomId = arguments?.getInt("room_id", -1) ?: -1
-        currentRoomCode = arguments?.getString("room_pin")?.takeIf { it.isNotBlank() } ?: "CT-8821"
+        currentRoomCode = arguments?.getString("room_pin").orEmpty()
         isLeader = arguments?.getBoolean("is_leader", false) ?: false
-        updateRoomCodeTextOnCard(currentRoomCode)
+        if (currentRoomCode.isNotBlank()) {
+            binding.tvSheetRoomCode.text = "Mã phòng: $currentRoomCode"
+        }
 
         setupListeners()
         loadMembersFromApi()
-    }
-
-    private fun updateRoomCodeTextOnCard(roomCode: String) {
-        val codeCard = binding.root.getChildAt(2) ?: return
-        TicketDataRepository.collectTextViews(codeCard).firstOrNull()?.text = "Mã phòng: $roomCode"
     }
 
     private fun loadMembersFromApi() {
@@ -75,81 +76,158 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
                     bindMembersData(data)
                 }
             } catch (_: Exception) {
-                // Giữ giao diện mặc định nếu lỗi mạng
+                if (isAdded) showSheetMessage("Không thể tải danh sách thành viên")
             }
         }
     }
 
     private fun bindMembersData(data: RoomMembersResponseDto) {
         currentRoomCode = data.maPinPhong
+        isLeader = data.laTruongPhong
         isRoomActive = data.trangThaiPhong == "DANG_BINH_CHON"
-        updateRoomCodeTextOnCard(currentRoomCode)
 
-        val headerRow = binding.root.getChildAt(1)
-        if (headerRow != null) {
-            val headerTvs = TicketDataRepository.collectTextViews(headerRow)
-            if (headerTvs.size >= 3) {
-                headerTvs[0].text = "Thành viên nhóm (${data.soThanhVienHienTai}/${data.soThanhVienToiDa})"
-                headerTvs[1].text = "Phòng: ${data.tenPhong}"
-                headerTvs[2].text = if (isRoomActive) "Đang hoạt động" else "Đã kết thúc"
+        binding.tvSheetRoomCode.text = "Mã phòng: $currentRoomCode"
+        binding.tvMembersSheetTitle.text = "Thành viên nhóm (${data.soThanhVienHienTai}/${data.soThanhVienToiDa})"
+        binding.tvMembersSheetRoomName.text = "Phòng: ${data.tenPhong}"
+        binding.tvMembersSheetStatus.text = if (isRoomActive) "Đang hoạt động" else "Đã kết thúc"
+
+        // 1. Render thành viên thực tế đã tham gia
+        val membersContainer = binding.layoutMembersContainer
+        membersContainer.removeAllViews()
+        data.thanhVien.forEachIndexed { index, member ->
+            membersContainer.addView(buildMemberRow(member))
+            if (index < data.thanhVien.lastIndex) {
+                membersContainer.addView(View(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                    setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.cinenow_outline))
+                })
             }
         }
 
-        val memberSlots = listOf(
-            binding.root.getChildAt(3) to binding.root.getChildAt(4),
-            binding.root.getChildAt(5) to binding.root.getChildAt(6),
-            binding.root.getChildAt(7) to binding.root.getChildAt(8)
-        )
-
-        memberSlots.forEachIndexed { index, (rowView, dividerView) ->
-            val member = data.thanhVien.getOrNull(index)
-            if (rowView == null) return@forEachIndexed
-
-            if (member == null) {
-                rowView.visibility = View.GONE
-                dividerView?.visibility = View.GONE
-                return@forEachIndexed
-            }
-
-            rowView.visibility = View.VISIBLE
-            dividerView?.visibility = View.VISIBLE
-
-            val rowTvs = TicketDataRepository.collectTextViews(rowView)
-            if (rowTvs.size >= 4) {
-                val initial = member.hoTen.trim().lastOrNull()?.uppercaseChar()?.toString() ?: "C"
-                rowTvs[0].text = initial
-                rowTvs[1].text = member.hoTen
-                rowTvs[2].text = if (member.vaiTroTrongPhong.equals("TRUONG_PHONG", true)) {
-                    "Trưởng nhóm"
-                } else {
-                    "Thành viên"
+        // 2. Render lời mời đang chờ phản hồi (tách biệt hoàn toàn, không tính vào thành viên)
+        val pendingContainer = binding.layoutPendingInvitesContainer
+        pendingContainer.removeAllViews()
+        if (data.loiMoiDangCho.isNotEmpty() && isRoomActive) {
+            binding.layoutPendingInvitesSection.visibility = View.VISIBLE
+            binding.tvPendingInvitesHeader.text = "Lời mời đang chờ phản hồi (${data.loiMoiDangCho.size})"
+            data.loiMoiDangCho.forEach { pending ->
+                val tv = TextView(requireContext()).apply {
+                    text = "• ${pending.hoTen} (${pending.email}) — Đang chờ"
+                    textSize = 12.5f
+                    setTextColor(Color.parseColor("#B45309"))
+                    setPadding(0, dp(3), 0, dp(3))
                 }
-                rowTvs[3].text = if (!member.tenPhimDaBau.isNullOrBlank()) {
-                    "✓ Đã chọn: ${member.tenPhimDaBau}"
-                } else {
-                    "Chưa bình chọn phim"
-                }
+                pendingContainer.addView(tv)
             }
+        } else {
+            binding.layoutPendingInvitesSection.visibility = View.GONE
         }
 
-        val emptySlotRow = binding.root.getChildAt(9)
-        if (emptySlotRow != null) {
-            if (data.soChoConTrong > 0 && isRoomActive) {
-                emptySlotRow.visibility = View.VISIBLE
-                val emptyTvs = TicketDataRepository.collectTextViews(emptySlotRow)
-                if (emptyTvs.size >= 2) {
-                    emptyTvs[1].text = "Vị trí còn trống (${data.soChoConTrong}/${data.soThanhVienToiDa})"
-                }
-            } else {
-                emptySlotRow.visibility = View.GONE
-            }
+        // 3. Hàng vị trí còn trống & nút Mời ngay
+        if (data.soChoConTrong > 0 && isRoomActive) {
+            binding.layoutEmptySlotRow.visibility = View.VISIBLE
+            binding.tvEmptySlotTitle.text = "Vị trí còn trống (${data.soChoConTrong}/${data.soThanhVienToiDa})"
+            binding.btnInviteFriend.text = if (isLeader) "Mời bạn bè" else "Chia sẻ mã"
+        } else {
+            binding.layoutEmptySlotRow.visibility = View.GONE
         }
     }
 
-    private fun setupListeners() {
-        binding.btnCloseSheet.setOnClickListener {
-            dismiss()
+    private fun buildMemberRow(member: RoomMemberItemDto): LinearLayout {
+        val ctx = requireContext()
+        val isHost = member.vaiTroTrongPhong.equals("TRUONG_PHONG", ignoreCase = true)
+
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
         }
+
+        val avatar = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            setBackgroundResource(R.drawable.bg_rounded_icon)
+            backgroundTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(ctx, if (isHost) R.color.cinenow_primary else R.color.cinenow_secondary)
+            )
+            addView(TextView(ctx).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+                text = member.hoTen.trim().lastOrNull()?.uppercaseChar()?.toString() ?: "C"
+                setTextColor(ContextCompat.getColor(ctx, R.color.cinenow_white))
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+            })
+        }
+
+        val infoCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+            }
+        }
+
+        val nameRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val nameTv = TextView(ctx).apply {
+            text = member.hoTen
+            setTextColor(ContextCompat.getColor(ctx, R.color.cinenow_text_primary))
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+        }
+
+        val roleBadge = TextView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+            text = if (isHost) "Trưởng nhóm" else "Thành viên"
+            setBackgroundResource(R.drawable.bg_rounded_icon)
+            backgroundTintList = ContextCompat.getColorStateList(
+                ctx,
+                if (isHost) R.color.cinenow_primary_container else R.color.cinenow_outline
+            )
+            setTextColor(
+                ContextCompat.getColor(
+                    ctx,
+                    if (isHost) R.color.cinenow_primary else R.color.cinenow_text_secondary
+                )
+            )
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+        }
+
+        nameRow.addView(nameTv)
+        nameRow.addView(roleBadge)
+
+        val hasVoted = !member.tenPhimDaBau.isNullOrBlank()
+        val voteTv = TextView(ctx).apply {
+            text = if (hasVoted) "✓ Đã bình chọn: ${member.tenPhimDaBau}" else "Chưa bình chọn"
+            setTextColor(
+                if (hasVoted) ContextCompat.getColor(ctx, R.color.cinenow_success)
+                else ContextCompat.getColor(ctx, R.color.cinenow_text_tertiary)
+            )
+            textSize = 12f
+            if (hasVoted) setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        infoCol.addView(nameRow)
+        infoCol.addView(voteTv)
+
+        row.addView(avatar)
+        row.addView(infoCol)
+        return row
+    }
+
+    private fun setupListeners() {
+        binding.btnCloseSheet.setOnClickListener { dismiss() }
 
         binding.btnCopyInvitePin.setOnClickListener {
             copyRoomCodeToClipboard()
@@ -176,7 +254,6 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
                 val response = service.getInvitableFriends(roomId)
                 if (!isAdded || _binding == null) return@launch
 
-                val friends = response.body()?.data.orEmpty()
                 if (!response.isSuccessful || response.body()?.success != true) {
                     val err = extractCineErrorMessage(response.errorBody()?.string())
                         ?: "Không thể tải danh sách bạn bè CineConnect"
@@ -184,57 +261,35 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
                     return@launch
                 }
 
-                if (friends.isEmpty()) {
-                    AlertDialog.Builder(ctx)
-                        .setTitle("Mời bạn bè CineConnect")
-                        .setMessage("Bạn chưa có bạn bè nào trên CineConnect. Bạn có thể chia sẻ mã phòng $currentRoomCode để bạn bè nhập trực tiếp.")
-                        .setPositiveButton("Sao chép mã phòng") { _, _ -> shareRoomInviteMessage() }
-                        .setNegativeButton("Đóng", null)
-                        .show()
-                    return@launch
-                }
-
-                val labels = friends.map { f ->
-                    when {
-                        f.daLaThanhVien -> "${f.hoTen} (Đã trong phòng)"
-                        f.daGuiLoiMoiDangCho -> "${f.hoTen} (Đã gửi lời mời - Đang chờ)"
-                        else -> "${f.hoTen} (${f.email})"
-                    }
-                }.toTypedArray()
-
-                AlertDialog.Builder(ctx)
-                    .setTitle("Chọn bạn bè CineConnect để mời")
-                    .setItems(labels) { _, which ->
-                        val target = friends[which]
-                        when {
-                            target.daLaThanhVien -> showSheetMessage("${target.hoTen} đã là thành viên trong phòng")
-                            target.daGuiLoiMoiDangCho -> showSheetMessage("Đã gửi lời mời cho ${target.hoTen} và đang chờ phản hồi")
-                            else -> sendDirectInvite(target)
-                        }
-                    }
-                    .setNeutralButton("Chia sẻ mã phòng") { _, _ -> shareRoomInviteMessage() }
-                    .setNegativeButton("Đóng", null)
-                    .show()
+                val friends = response.body()?.data.orEmpty()
+                showMultiInviteFriendsDialog(
+                    context = ctx,
+                    roomCode = currentRoomCode,
+                    friends = friends,
+                    onSendInvites = { selectedIds -> sendBatchInvites(selectedIds) },
+                    onShareCode = { shareRoomInviteMessage() }
+                )
             } catch (_: Exception) {
                 if (isAdded) showSheetMessage("Lỗi kết nối khi tải danh sách bạn bè")
             }
         }
     }
 
-    private fun sendDirectInvite(friend: InvitableFriendDto) {
+    private fun sendBatchInvites(selectedIds: List<Int>) {
         val ctx = context ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val service = ApiClient.service<CineTogetherApiService>(ctx)
-                val response = service.sendRoomInvitation(
+                val response = service.sendBatchRoomInvitations(
                     roomId,
-                    SendRoomInvitationRequest(maNguoiDungNhan = friend.maNguoiDung)
+                    SendBatchRoomInvitationsRequest(maNguoiDungNhans = selectedIds)
                 )
                 if (!isAdded || _binding == null) return@launch
 
                 val body = response.body()
                 if (response.isSuccessful && body?.success == true) {
-                    showSheetMessage("Đã gửi lời mời vào phòng cho ${friend.hoTen}")
+                    showSheetMessage(body.message.ifBlank { "Đã gửi lời mời thành công!" })
+                    loadMembersFromApi()
                 } else {
                     val err = extractCineErrorMessage(response.errorBody()?.string())
                         ?: body?.message
@@ -261,6 +316,8 @@ class RoomMembersBottomSheet : BottomSheetDialogFragment() {
         clipboard.setPrimaryClip(clip)
         showSheetMessage("Đã sao chép lời mời kèm mã phòng $currentRoomCode")
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showSheetMessage(message: String) {
         val density = resources.displayMetrics.density

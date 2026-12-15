@@ -9,7 +9,6 @@
     android:background="@color/cinenow_background"
     tools:context=".ui.cinetogether.VotingRoomFragment">
 
-    <!-- Header chuẩn CineHeader: 64dp, có nút back, không nút profile -->
     <com.ute.cinenow.utils.CineHeader
         android:id="@+id/header"
         android:layout_width="match_parent"
@@ -18,7 +17,6 @@
         app:headerShowBack="true"
         app:headerShowProfile="false" />
 
-    <!-- Vùng nội dung cuộn -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -33,7 +31,7 @@
             android:paddingTop="12dp"
             android:paddingBottom="24dp">
 
-            <!-- Card Thông tin phòng & Mã PIN -->
+            <!-- Card Thông tin phòng & Mã phòng -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -74,7 +72,7 @@
                                 android:id="@+id/tvRoomName"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="UIT Movie Weekend"
+                                android:text="Đang tải phòng..."
                                 android:textColor="@color/cinenow_text_primary"
                                 android:textSize="16sp"
                                 android:textStyle="bold" />
@@ -84,13 +82,12 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Mã phòng: 889 966"
+                                android:text="Mã phòng: --"
                                 android:textColor="@color/cinenow_primary"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
-                        <!-- Nút sao chép mã PIN -->
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnCopyPin"
                             style="@style/Widget.Material3.Button.TonalButton"
@@ -115,20 +112,20 @@
                         android:layout_marginVertical="12dp"
                         android:background="@color/cinenow_outline" />
 
-                    <!-- Hàng Chips: Rạp & Hạn chót -->
+                    <!-- Rạp chiếu & Địa điểm / Thời gian -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="vertical">
 
                         <LinearLayout
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_rounded_icon"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
                             android:paddingHorizontal="8dp"
-                            android:paddingVertical="4dp">
+                            android:paddingVertical="5dp">
 
                             <ImageView
                                 android:layout_width="14dp"
@@ -137,23 +134,25 @@
                                 app:tint="@color/cinenow_text_secondary" />
 
                             <TextView
-                                android:layout_width="wrap_content"
+                                android:id="@+id/tvRoomCinema"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="4dp"
-                                android:text="CGV Landmark 81"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="Đang tải rạp chiếu..."
                                 android:textColor="@color/cinenow_text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
 
                         <LinearLayout
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
+                            android:layout_marginTop="6dp"
                             android:background="@drawable/bg_rounded_icon"
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
                             android:paddingHorizontal="8dp"
-                            android:paddingVertical="4dp">
+                            android:paddingVertical="5dp">
 
                             <ImageView
                                 android:layout_width="14dp"
@@ -163,17 +162,18 @@
 
                             <TextView
                                 android:id="@+id/tvCountdown"
-                                android:layout_width="wrap_content"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="4dp"
-                                android:text="Hạn chót: 15:42"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:text="Đang tải lịch dự kiến..."
                                 android:textColor="@color/cinenow_primary"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Hàng thành viên -->
+                    <!-- Hàng thành viên & lời mời đang chờ -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -186,7 +186,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="3/4 thành viên đã vào phòng"
+                            android:text="1 thành viên đã vào phòng"
                             android:textColor="@color/cinenow_text_secondary"
                             android:textSize="13sp" />
 
@@ -194,15 +194,39 @@
                             android:id="@+id/btnViewMembers"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:padding="4dp"
                             android:text="Xem thành viên →"
                             android:textColor="@color/cinenow_primary"
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
+
+                    <!-- Nút mời bạn bè trực tiếp từ CineConnect (hiện cho trưởng nhóm khi phòng hoạt động) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnInviteFromRoom"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Mời bạn bè từ CineConnect"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cinenow_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        app:cornerRadius="10dp"
+                        app:icon="@drawable/ic_group"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconTint="@color/cinenow_primary"
+                        app:strokeColor="@color/cinenow_primary" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Banner QUY TẮC CHỐT PHIM BÌNH CHỌN (MỚI) -->
+            <!-- Banner QUY TẮC CHỐT PHIM BÌNH CHỌN -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -219,10 +243,11 @@
                     app:tint="@color/cinenow_primary" />
 
                 <TextView
+                    android:id="@+id/tvVoteRuleBanner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
-                    android:text="Lưu ý: Phim được chốt dựa trên số phiếu bầu nhiều hơn. Trường hợp hòa phiếu, lựa chọn của trưởng phòng sẽ quyết định."
+                    android:text="Mỗi thành viên có 1 phiếu hợp lệ (có thể đổi phim trước khi chốt). Nếu hòa phiếu, trưởng nhóm sẽ chọn phim cuối cùng."
                     android:textColor="@color/cinenow_text_secondary"
                     android:textSize="12sp"
                     android:lineSpacingExtra="2dp" />
@@ -230,11 +255,12 @@
 
             <!-- Tiêu đề phần Đề cử phim -->
             <TextView
+                android:id="@+id/tvNominatedHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="4dp"
-                android:text="Danh sách phim đề cử (3)"
+                android:text="Danh sách phim đề cử"
                 android:textColor="@color/cinenow_text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -247,435 +273,58 @@
                 android:textColor="@color/cinenow_text_tertiary"
                 android:textSize="12sp" />
 
-            <!-- PHIM 1: Dune: Hành Tinh Cát 2 -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardMovie1"
+            <!-- Danh sách phim đề cử render động từ API -->
+            <LinearLayout
+                android:id="@+id/layoutNominatedMoviesContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/cinenow_primary"
-                app:strokeWidth="1.5dp"
-                app:cardBackgroundColor="@color/cinenow_white">
+                android:orientation="vertical" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.imageview.ShapeableImageView
-                            android:layout_width="70dp"
-                            android:layout_height="100dp"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/poster_hanh_tinh_cat_2"
-                            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Dune: Hành Tinh Cát 2"
-                                    android:textColor="@color/cinenow_text_primary"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvLeaderMovie1"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_rounded_icon"
-                                    android:backgroundTint="@color/cinenow_success_container"
-                                    android:paddingHorizontal="6dp"
-                                    android:paddingVertical="2dp"
-                                    android:text="Dẫn đầu"
-                                    android:textColor="@color/cinenow_on_success_container"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="Khoa học viễn tưởng • 166 phút"
-                                android:textColor="@color/cinenow_text_secondary"
-                                android:textSize="12sp" />
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <ImageView
-                                    android:layout_width="14dp"
-                                    android:layout_height="14dp"
-                                    android:src="@drawable/ic_auth_star"
-                                    app:tint="@color/cinenow_warning" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="3dp"
-                                    android:text="8.9 ★  |  Rạp IMAX 2D"
-                                    android:textColor="@color/cinenow_text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnVoteMovie1"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:minHeight="34dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="0dp"
-                                android:text="Đã bình chọn ✓"
-                                android:textColor="@color/cinenow_white"
-                                android:textSize="12sp"
-                                app:backgroundTint="@color/cinenow_primary"
-                                app:cornerRadius="8dp" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
-
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
-                            android:id="@+id/progressMovie1"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:progress="67"
-                            app:indicatorColor="@color/cinenow_primary"
-                            app:trackColor="@color/cinenow_outline"
-                            app:trackCornerRadius="4dp"
-                            app:trackThickness="6dp" />
-
-                        <TextView
-                            android:id="@+id/tvVotesMovie1"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="2 phiếu (67%) • Bạn, Hải đã chọn"
-                            android:textColor="@color/cinenow_primary"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- PHIM 2: Mai -->
+            <!-- Trạng thái trống khi chưa có phim đề cử -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardMovie2"
+                android:id="@+id/cardEmptyNominatedMovies"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/cinenow_white"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="0dp"
                 app:strokeColor="@color/cinenow_outline"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@color/cinenow_white">
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:gravity="center"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="20dp">
 
-                    <LinearLayout
+                    <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:gravity="center"
+                        android:text="Chưa có phim đề cử nào trong phòng.\nTrưởng nhóm hãy thêm phim để cả nhóm bắt đầu bình chọn."
+                        android:textColor="@color/cinenow_text_secondary"
+                        android:textSize="13sp" />
 
-                        <com.google.android.material.imageview.ShapeableImageView
-                            android:layout_width="70dp"
-                            android:layout_height="100dp"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/poster_mai"
-                            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Mai"
-                                    android:textColor="@color/cinenow_text_primary"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvLeaderMovie2"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:visibility="gone"
-                                    android:background="@drawable/bg_rounded_icon"
-                                    android:backgroundTint="@color/cinenow_success_container"
-                                    android:paddingHorizontal="6dp"
-                                    android:paddingVertical="2dp"
-                                    android:text="Dẫn đầu"
-                                    android:textColor="@color/cinenow_on_success_container"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="Tâm lý, Tình cảm • 131 phút"
-                                android:textColor="@color/cinenow_text_secondary"
-                                android:textSize="12sp" />
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <ImageView
-                                    android:layout_width="14dp"
-                                    android:layout_height="14dp"
-                                    android:src="@drawable/ic_auth_star"
-                                    app:tint="@color/cinenow_warning" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="3dp"
-                                    android:text="8.2 ★  |  Rạp 2D Phụ đề"
-                                    android:textColor="@color/cinenow_text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnVoteMovie2"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:minHeight="34dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="0dp"
-                                android:text="Bình chọn"
-                                android:textColor="@color/cinenow_primary"
-                                android:textSize="12sp"
-                                app:cornerRadius="8dp"
-                                app:strokeColor="@color/cinenow_primary" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
-
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
-                            android:id="@+id/progressMovie2"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:progress="33"
-                            app:indicatorColor="@color/cinenow_primary"
-                            app:trackColor="@color/cinenow_outline"
-                            app:trackCornerRadius="4dp"
-                            app:trackThickness="6dp" />
-
-                        <TextView
-                            android:id="@+id/tvVotesMovie2"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="1 phiếu (33%) • Nguyên đã chọn"
-                            android:textColor="@color/cinenow_text_secondary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- PHIM 3: Gia Tài Của Ngoại -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardMovie3"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="14dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/cinenow_outline"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@color/cinenow_white">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.imageview.ShapeableImageView
-                            android:layout_width="70dp"
-                            android:layout_height="100dp"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/poster_gia_tai_cua_ngoai"
-                            app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Gia Tài Của Ngoại"
-                                    android:textColor="@color/cinenow_text_primary"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvLeaderMovie3"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:visibility="gone"
-                                    android:background="@drawable/bg_rounded_icon"
-                                    android:backgroundTint="@color/cinenow_success_container"
-                                    android:paddingHorizontal="6dp"
-                                    android:paddingVertical="2dp"
-                                    android:text="Dẫn đầu"
-                                    android:textColor="@color/cinenow_on_success_container"
-                                    android:textSize="11sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="Gia đình, Chính kịch • 125 phút"
-                                android:textColor="@color/cinenow_text_secondary"
-                                android:textSize="12sp" />
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <ImageView
-                                    android:layout_width="14dp"
-                                    android:layout_height="14dp"
-                                    android:src="@drawable/ic_auth_star"
-                                    app:tint="@color/cinenow_warning" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="3dp"
-                                    android:text="8.5 ★  |  Rạp 2D Lồng tiếng"
-                                    android:textColor="@color/cinenow_text_secondary"
-                                    android:textSize="12sp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnVoteMovie3"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:minHeight="34dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="0dp"
-                                android:text="Bình chọn"
-                                android:textColor="@color/cinenow_primary"
-                                android:textSize="12sp"
-                                app:cornerRadius="8dp"
-                                app:strokeColor="@color/cinenow_primary" />
-                        </LinearLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical">
-
-                        <com.google.android.material.progressindicator.LinearProgressIndicator
-                            android:id="@+id/progressMovie3"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:progress="0"
-                            app:indicatorColor="@color/cinenow_primary"
-                            app:trackColor="@color/cinenow_outline"
-                            app:trackCornerRadius="4dp"
-                            app:trackThickness="6dp" />
-
-                        <TextView
-                            android:id="@+id/tvVotesMovie3"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="0 phiếu (0%)"
-                            android:textColor="@color/cinenow_text_tertiary"
-                            android:textSize="11sp" />
-                    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnAddNominatedMovie"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="12dp"
+                        android:text="Thêm phim đề cử"
+                        android:textAllCaps="false"
+                        android:textColor="@color/cinenow_white"
+                        android:textSize="13sp"
+                        app:backgroundTint="@color/cinenow_primary"
+                        app:cornerRadius="10dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Thanh hành động cố định bên dưới -->
+    <!-- Thanh hành động cố định bên dưới: Nút Chốt phim + Tiến độ bình chọn thực tế -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -690,9 +339,8 @@
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
             android:paddingTop="12dp"
-            android:paddingBottom="20dp">
+            android:paddingBottom="18dp">
 
-            <!-- Nút chính: Chốt phim theo số phiếu -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnConfirmVote"
                 android:layout_width="match_parent"
@@ -707,20 +355,16 @@
                 app:iconGravity="textEnd"
                 app:iconTint="@color/cinenow_white" />
 
-            <!-- Nút phụ: Xem danh sách thành viên -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOpenMembers"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+            <TextView
+                android:id="@+id/tvVotingProgress"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Danh sách thành viên (3/4 đã vào)"
-                android:textColor="@color/cinenow_text_primary"
+                android:gravity="center"
+                android:text="0/1 thành viên đã bình chọn"
+                android:textColor="@color/cinenow_text_secondary"
                 android:textSize="13sp"
-                app:cornerRadius="10dp"
-                app:icon="@drawable/ic_group"
-                app:iconTint="@color/cinenow_primary"
-                app:strokeColor="@color/cinenow_outline" />
+                android:textStyle="bold" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
