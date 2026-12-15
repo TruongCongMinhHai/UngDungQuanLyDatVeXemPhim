@@ -121,11 +121,11 @@ class ShowtimeFragment : Fragment() {
             if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.ageRating else "T13"
         }
         val initialDuration = passedDuration.ifBlank {
-            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.duration else "Đang cập nhật"
+            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) "${sample.durationMin} phút" else "Đang cập nhật"
         }
         val initialMeta = if (passedFormat.isNotBlank()) "$initialDuration • $passedFormat" else initialDuration
         val initialGenre = passedGenre.ifBlank {
-            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.genre else "Đang tải thể loại..."
+            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.originalTitle else "Đang tải thể loại..."
         }
         val initialRating = when {
             passedRating.isNotBlank() -> if (passedRating.contains("/")) passedRating else "$passedRating/10"
