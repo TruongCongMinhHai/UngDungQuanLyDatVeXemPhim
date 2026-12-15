@@ -51,6 +51,12 @@
         tools:layout="@layout/fragment_home" />
 
     <fragment
+        android:id="@+id/notificationsFragment"
+        android:name="com.ute.cinenow.ui.notifications.NotificationsFragment"
+        android:label="Thông báo"
+        tools:layout="@layout/fragment_notifications" />
+
+    <fragment
         android:id="@+id/exploreFragment"
         android:name="com.ute.cinenow.ui.movie.ExploreFragment"
         android:label="Khám phá"

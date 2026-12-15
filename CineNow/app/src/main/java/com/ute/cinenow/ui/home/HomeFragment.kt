@@ -21,6 +21,7 @@ import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.HomeApiService
 import com.ute.cinenow.network.HomeAreaDto
 import com.ute.cinenow.network.HomeResponseDto
+import com.ute.cinenow.network.NotificationApiService
 import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.utils.ReminderStore
@@ -39,6 +40,7 @@ class HomeFragment : Fragment() {
     private lateinit var upcomingAdapter: HomeUpcomingAdapter
 
     private val homeApi by lazy { ApiClient.service<HomeApiService>(requireContext()) }
+    private val notificationApi by lazy { ApiClient.service<NotificationApiService>(requireContext()) }
     private val tokenManager by lazy { TokenManager(requireContext()) }
 
     private var availableAreas: List<HomeAreaDto> = emptyList()
@@ -58,6 +60,30 @@ class HomeFragment : Fragment() {
         setupLists()
         setupClicks()
         loadHomeFromApi(selectedKhuVucId)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationDot()
+    }
+
+    private fun refreshNotificationDot() {
+        if (!tokenManager.isLoggedIn()) {
+            unreadNotificationCount = 0
+            binding.viewNotificationDot.isVisible = false
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val resp = notificationApi.getMyNotifications(unreadOnly = true)
+                if (!isAdded || _binding == null) return@launch
+                val count = resp.body()?.data?.soChuaDoc ?: return@launch
+                unreadNotificationCount = count
+                binding.viewNotificationDot.isVisible = count > 0
+            } catch (_: Exception) {
+                // Giữ trạng thái hiện tại nếu mất mạng
+            }
+        }
     }
 
     private fun bindUserHeader() {
@@ -130,12 +156,7 @@ class HomeFragment : Fragment() {
 
     private fun setupClicks() {
         binding.btnNotification.setOnClickListener {
-            val msg = if (unreadNotificationCount > 0) {
-                "Bạn có $unreadNotificationCount thông báo chưa đọc"
-            } else {
-                "Chưa có thông báo mới"
-            }
-            toast(msg)
+            navigate(R.id.notificationsFragment)
         }
         binding.btnLocation.setOnClickListener { showLocationMenu() }
 

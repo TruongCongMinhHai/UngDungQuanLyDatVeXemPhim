@@ -8,10 +8,12 @@ namespace CineNow.WebAPI.Services;
 public class HomeService
 {
     private readonly CineNowDbContext _db;
+    private readonly NotificationService _notificationService;
 
-    public HomeService(CineNowDbContext db)
+    public HomeService(CineNowDbContext db, NotificationService notificationService)
     {
         _db = db;
+        _notificationService = notificationService;
     }
 
     public async Task<HomeResponseDto> GetHomeAsync(
@@ -43,9 +45,7 @@ public class HomeService
         {
             var userId = currentUserId.Value;
 
-            unreadCount = await _db.ThongBaos
-                .AsNoTracking()
-                .CountAsync(t => t.MaNguoiDungNo == userId && !t.DaDoc, cancellationToken);
+            unreadCount = await _notificationService.CountUnreadAsync(userId, cancellationToken);
 
             var profilePref = await _db.HoSoSoThiches
                 .AsNoTracking()
