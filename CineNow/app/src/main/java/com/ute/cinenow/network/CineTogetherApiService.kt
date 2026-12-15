@@ -18,12 +18,43 @@ data class RoomOverviewItemDto(
     val trangThaiPhong: String,
     val phimDanDauHoacDaChot: String?,
     val duongDanPoster: String?,
-    val laTruongPhong: Boolean
+    val laTruongPhong: Boolean,
+    val dangThamGia: Boolean = true,
+    val conHoatDong: Boolean = false
+)
+
+data class RoomInvitationDto(
+    val maLoiMoi: Long,
+    val maPhongXemChung: Int,
+    val maPhong: String,
+    val tenPhong: String,
+    val tenRap: String,
+    val maNguoiMoi: Int,
+    val tenNguoiMoi: String,
+    val trangThaiLoiMoi: String,
+    val trangThaiHienThi: String,
+    val trangThaiPhong: String,
+    val ngayTao: String
+)
+
+data class InvitableFriendDto(
+    val maNguoiDung: Int,
+    val hoTen: String,
+    val email: String,
+    val anhDaiDien: String?,
+    val daLaThanhVien: Boolean,
+    val daGuiLoiMoiDangCho: Boolean
+)
+
+data class SendRoomInvitationRequest(
+    val maNguoiDungNhan: Int
 )
 
 data class CineTogetherOverviewDto(
-    val phongDangBinhChon: List<RoomOverviewItemDto>,
-    val buoiXemGanDay: List<RoomOverviewItemDto>
+    val phongDangBinhChon: List<RoomOverviewItemDto> = emptyList(),
+    val buoiXemGanDay: List<RoomOverviewItemDto> = emptyList(),
+    val loiMoiThamGia: List<RoomInvitationDto> = emptyList(),
+    val lichSuPhong: List<RoomOverviewItemDto> = emptyList()
 )
 
 data class CreateRoomRequest(
@@ -145,6 +176,30 @@ data class RoomMessageDto(
 interface CineTogetherApiService {
     @GET("api/rooms")
     suspend fun getRoomsOverview(): Response<ApiResponse<CineTogetherOverviewDto>>
+
+    @GET("api/rooms/invitations")
+    suspend fun getMyInvitations(): Response<ApiResponse<List<RoomInvitationDto>>>
+
+    @GET("api/rooms/{roomId}/invitable-friends")
+    suspend fun getInvitableFriends(
+        @Path("roomId") roomId: Int
+    ): Response<ApiResponse<List<InvitableFriendDto>>>
+
+    @POST("api/rooms/{roomId}/invitations")
+    suspend fun sendRoomInvitation(
+        @Path("roomId") roomId: Int,
+        @Body request: SendRoomInvitationRequest
+    ): Response<ApiResponse<RoomInvitationDto>>
+
+    @POST("api/rooms/invitations/{inviteId}/accept")
+    suspend fun acceptInvitation(
+        @Path("inviteId") inviteId: Long
+    ): Response<ApiResponse<RoomDetailDto>>
+
+    @POST("api/rooms/invitations/{inviteId}/decline")
+    suspend fun declineInvitation(
+        @Path("inviteId") inviteId: Long
+    ): Response<ApiResponse<Any?>>
 
     @POST("api/rooms")
     suspend fun createRoom(

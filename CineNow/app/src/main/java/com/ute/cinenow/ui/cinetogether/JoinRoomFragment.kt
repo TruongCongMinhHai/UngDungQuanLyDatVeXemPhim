@@ -56,20 +56,13 @@ class JoinRoomFragment : Fragment() {
                     val pastedText = clipData.getItemAt(0).text?.toString()?.trim().orEmpty()
                     if (pastedText.isNotEmpty()) {
                         binding.etPinCode.setText(pastedText)
-                        showCineMessage("Đã dán mã PIN từ bộ nhớ tạm")
+                        showCineMessage("Đã dán mã phòng từ bộ nhớ tạm")
                     } else {
                         showCineMessage("Bộ nhớ tạm đang trống")
                     }
                 } else {
                     showCineMessage("Bộ nhớ tạm đang trống")
                 }
-            }
-        }
-
-        binding.cardSuggestedRoom.setOnClickListener {
-            it.animatePress {
-                binding.etPinCode.setText("CT8821")
-                showCineMessage("Đã điền mã phòng gợi ý")
             }
         }
 
@@ -94,32 +87,27 @@ class JoinRoomFragment : Fragment() {
 
     private fun submitJoinRoom() {
         val rawInput = binding.etPinCode.text?.toString()?.trim().orEmpty()
-        if (rawInput.isEmpty()) {
-            binding.tilPinCode.error = "Vui lòng nhập mã PIN phòng"
+        val cleanCode = rawInput.replace(" ", "").removePrefix("#").uppercase()
+        if (cleanCode.isEmpty()) {
+            binding.tilPinCode.error = "Vui lòng nhập mã phòng (VD: CT-8821)"
             return
         }
 
         val tokenManager = TokenManager(requireContext())
         if (!tokenManager.isLoggedIn()) {
-            val formattedPin = if (rawInput.startsWith("CT", ignoreCase = true) || rawInput.startsWith("#")) {
-                rawInput
-            } else {
-                "CT-$rawInput"
-            }
-            showCineMessage("Tham gia phòng $formattedPin thành công!")
-            findNavController().navigate(R.id.votingRoomFragment)
+            binding.tilPinCode.error = "Vui lòng đăng nhập để tham gia phòng riêng tư"
+            showCineMessage("Vui lòng đăng nhập tài khoản CineNow trước khi tham gia phòng")
             return
         }
 
-        val cleanPin = rawInput.replace(" ", "").removePrefix("#").uppercase()
         binding.btnSubmitJoinRoom.isEnabled = false
 
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val service = ApiClient.service<CineTogetherApiService>(requireContext())
-                val response = service.joinRoom(JoinRoomRequest(maPinPhong = cleanPin))
+                val response = service.joinRoom(JoinRoomRequest(maPinPhong = cleanCode))
 
-                if (_binding == null) return@launch
+                if (!isAdded || _binding == null) return@launch
                 binding.btnSubmitJoinRoom.isEnabled = true
 
                 val body = response.body()
@@ -138,7 +126,7 @@ class JoinRoomFragment : Fragment() {
                     showCineMessage(errorMsg)
                 }
             } catch (ex: Exception) {
-                if (_binding != null) {
+                if (isAdded && _binding != null) {
                     binding.btnSubmitJoinRoom.isEnabled = true
                     showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
                 }
