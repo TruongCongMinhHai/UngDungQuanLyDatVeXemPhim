@@ -99,7 +99,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mã PIN mời bạn: 889 966"
+                    android:text="Mã phòng: CT-8821"
                     android:textColor="@color/cinenow_on_primary_container"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -403,7 +403,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Chờ bạn bè nhập mã PIN..."
+                android:text="Mời bạn bè CineConnect hoặc chia sẻ mã phòng..."
                 android:textColor="@color/cinenow_text_tertiary"
                 android:textSize="12sp" />
         </LinearLayout>

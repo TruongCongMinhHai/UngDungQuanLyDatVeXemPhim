@@ -78,6 +78,11 @@ class VotingRoomFragment : Fragment() {
 
                 if (response.isSuccessful && response.body()?.success == true && detail != null) {
                     bindApiRoomDetail(detail)
+                } else if (response.code() == 403 || response.code() == 404) {
+                    val err = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: "Chỉ thành viên của phòng mới được xem nội dung bình chọn."
+                    showCineMessage(err)
+                    findNavController().navigateUp()
                 }
             } catch (_: Exception) {
                 // Giữ dữ liệu fallback nếu mất kết nối
@@ -88,12 +93,17 @@ class VotingRoomFragment : Fragment() {
     private fun bindApiRoomDetail(detail: RoomDetailDto) {
         currentRoomDetail = detail
         binding.tvRoomName.text = detail.tenPhong
-        binding.tvRoomPin.text = "#${detail.maPinPhong}"
+        binding.tvRoomPin.text = "Mã phòng: ${detail.maPinPhong}"
         binding.tvMemberStatus.text = "${detail.soThanhVienHienTai}/${detail.soThanhVienToiDa} thành viên"
         binding.tvCountdown.text = "Rạp: ${detail.tenRap}"
 
         val isVotingOpen = detail.trangThaiPhong == "DANG_BINH_CHON"
-        binding.btnConfirmVote.text = if (isVotingOpen) "Chốt phim" else "Xem kết quả chốt phim"
+        binding.btnConfirmVote.text = when {
+            !isVotingOpen -> "Xem kết quả chốt phim"
+            detail.laTruongPhong -> "Chốt phim"
+            else -> "Chờ trưởng nhóm chốt phim"
+        }
+        binding.btnConfirmVote.alpha = if (!isVotingOpen || detail.laTruongPhong) 1f else 0.65f
 
         val primaryColor = ContextCompat.getColor(requireContext(), R.color.cinenow_primary)
         val outlineColor = ContextCompat.getColor(requireContext(), R.color.cinenow_outline)
@@ -172,7 +182,8 @@ class VotingRoomFragment : Fragment() {
         val openMembersAction: (View) -> Unit = {
             val bundle = bundleOf(
                 "room_id" to roomId,
-                "room_pin" to (currentRoomDetail?.maPinPhong ?: "889966")
+                "room_pin" to (currentRoomDetail?.maPinPhong ?: "CT-8821"),
+                "is_leader" to (currentRoomDetail?.laTruongPhong ?: false)
             )
             findNavController().navigate(R.id.roomMembersBottomSheet, bundle)
         }

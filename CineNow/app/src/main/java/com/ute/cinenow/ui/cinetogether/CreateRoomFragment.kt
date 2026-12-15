@@ -233,7 +233,7 @@ class CreateRoomFragment : Fragment() {
         val tokenManager = TokenManager(requireContext())
         if (!tokenManager.isLoggedIn()) {
             val randomPin = (100000..999999).random()
-            showCineMessage("Tạo phòng '$roomName' thành công! Mã PIN: $randomPin")
+            showCineMessage("Tạo phòng '$roomName' thành công! Mã phòng: $randomPin")
             findNavController().navigate(R.id.votingRoomFragment)
             return
         }
@@ -259,7 +259,7 @@ class CreateRoomFragment : Fragment() {
                 val body = response.body()
                 if (response.isSuccessful && body?.success == true && body.data != null) {
                     val room = body.data
-                    showCineMessage("Tạo phòng '${room.tenPhong}' thành công! Mã PIN: ${room.maPinPhong}")
+                    showCineMessage("Tạo phòng '${room.tenPhong}' thành công! Mã phòng: ${room.maPinPhong}")
                     findNavController().navigate(
                         R.id.votingRoomFragment,
                         bundleOf("room_id" to room.maPhongXemChung)
