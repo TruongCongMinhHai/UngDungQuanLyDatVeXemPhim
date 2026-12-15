@@ -227,7 +227,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Tùy chỉnh thể loại yêu thích (CineMatch #13)"
+                                android:text="Tùy chỉnh thể loại yêu thích (CineMatch)"
                                 android:textColor="@color/cinenow_text_secondary"
                                 android:textSize="12sp"/>
                         </LinearLayout>
@@ -285,7 +285,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Quản lý phòng xem chung &amp; nhóm bạn (#17)"
+                                android:text="Quản lý phòng xem chung &amp; nhóm bạn"
                                 android:textColor="@color/cinenow_text_secondary"
                                 android:textSize="12sp"/>
                         </LinearLayout>
@@ -343,7 +343,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Cuống vé điện tử và chi tiết giao dịch (#25)"
+                                android:text="Cuống vé điện tử và chi tiết giao dịch"
                                 android:textColor="@color/cinenow_text_secondary"
                                 android:textSize="12sp"/>
                         </LinearLayout>
@@ -401,7 +401,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Cập nhật mật khẩu đăng nhập tài khoản (#28)"
+                                android:text="Cập nhật mật khẩu đăng nhập tài khoản"
                                 android:textColor="@color/cinenow_text_secondary"
                                 android:textSize="12sp"/>
                         </LinearLayout>
