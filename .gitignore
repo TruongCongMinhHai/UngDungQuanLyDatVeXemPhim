@@ -34,3 +34,5 @@ local.properties
 # OS / IDE
 .DS_Store
 Thumbs.db
+.idea/
+*.iml
