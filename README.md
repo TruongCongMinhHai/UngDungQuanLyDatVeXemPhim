@@ -13,9 +13,9 @@ Hệ thống **CineNow** do **Nhóm StarBuck** phát triển, bao gồm ứng d�
 
 | STT | Họ và tên | MSSV | Vai trò & Module chính |
 | --- | --- | --- | --- |
-| 1 | Trương Công Minh Hải | `2415053122315` | Nhóm trưởng – Auth, Home, Movie, Profile, WebAPI/WebAdmin khung & Tích hợp hệ thống |
-| 2 | Nguyễn Thành Nguyên | `2415053122331` | Showtime, SmartSeat, Seat Selection, Booking, Payment, Tickets & WebAdmin Booking |
-| 3 | Nguyễn Tấn Chinh | `2415053122301` | CineMatch, CineTogether, CineConnect & WebAdmin Users/Tickets/Notifications/Rooms |
+| 1 | Trương Công Minh Hải | `2415053122315` | Nhóm trưởng – Auth, Home, Movie, CineMatch, SQL, WebAPI/WebAdmin khung & Danh mục, Tích hợp hệ thống |
+| 2 | Nguyễn Thành Nguyên | `2415053122331` | Booking, Seat, CineConnect (Android + WebAPI) & WebAdmin Booking/Sơ đồ ghế |
+| 3 | Nguyễn Tấn Chinh | `2415053122301` | Profile, CineTogether, Tickets, Thông báo (Android + WebAPI) & WebAdmin Users/Tickets/Notifications/Rooms |
 
 ---
 
