@@ -18,11 +18,11 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentFriendRequestsBinding
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class FriendRequestsFragment : Fragment() {
 
@@ -68,20 +68,49 @@ class FriendRequestsFragment : Fragment() {
         }
     }
 
-    // Lỗi 5: Cập nhật badge tab Đã nhận và Đã gửi động (gồm cả lời mời đến từ API thật)
     private fun updateBadgesAndVisibility() {
         val remainingReceived = CineConnectStateManager.getReceivedRequests()
         binding.tvReceivedBadge.text = remainingReceived.size.toString()
-        binding.cardRequest1.visibility = if (remainingReceived.any { it.name == "Nguyễn Thảo Ly" }) View.VISIBLE else View.GONE
-        binding.cardRequest2.visibility = if (remainingReceived.any { it.name == "Đặng Tuấn Kiệt" }) View.VISIBLE else View.GONE
 
-        renderDynamicIncomingRequests(remainingReceived)
+        val useStaticMock = !CineConnectStateManager.isSyncedWithApi
+        binding.cardRequest1.visibility = if (useStaticMock && remainingReceived.any { it.name == "Nguyễn Thảo Ly" }) View.VISIBLE else View.GONE
+        binding.cardRequest2.visibility = if (useStaticMock && remainingReceived.any { it.name == "Đặng Tuấn Kiệt" }) View.VISIBLE else View.GONE
+
+        renderDynamicIncomingRequests(remainingReceived, useStaticMock)
 
         val sentList = CineConnectStateManager.getSentRequests()
         binding.tvSentBadge.text = sentList.size.toString()
     }
 
-    private fun renderDynamicIncomingRequests(receivedList: List<CineConnectStateManager.CineUser>) {
+    private fun buildEmptyCard(message: String, tagValue: String): View {
+        val density = resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
+        val card = CardView(requireContext()).apply {
+            tag = tagValue
+            radius = 20f * density
+            cardElevation = 1f * density
+            setCardBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        val tv = TextView(requireContext()).apply {
+            text = message
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#64748B"))
+            gravity = Gravity.CENTER
+            val p = dp(20)
+            setPadding(p, p, p, p)
+        }
+        card.addView(tv)
+        return card
+    }
+
+    private fun renderDynamicIncomingRequests(
+        receivedList: List<CineConnectStateManager.CineUser>,
+        useStaticMock: Boolean
+    ) {
         val container = binding.layoutReceivedContainer
         val toRemove = mutableListOf<View>()
         for (i in 0 until container.childCount) {
@@ -92,8 +121,19 @@ class FriendRequestsFragment : Fragment() {
         }
         toRemove.forEach { container.removeView(it) }
 
-        val dynamicUsers = receivedList.filter { it.name != "Nguyễn Thảo Ly" && it.name != "Đặng Tuấn Kiệt" }
+        val dynamicUsers = if (useStaticMock) {
+            receivedList.filter { it.name != "Nguyễn Thảo Ly" && it.name != "Đặng Tuấn Kiệt" }
+        } else {
+            receivedList
+        }
+
+        if (receivedList.isEmpty()) {
+            container.addView(buildEmptyCard("Bạn chưa có lời mời kết bạn nào.", "dynamic_incoming_request"))
+            return
+        }
+
         val density = resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
 
         for (user in dynamicUsers) {
             val card = CardView(requireContext()).apply {
@@ -104,13 +144,38 @@ class FriendRequestsFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (12 * density).toInt() }
+                ).apply { topMargin = dp(12) }
             }
 
             val content = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
-                val p = (16 * density).toInt()
+                val p = dp(16)
                 setPadding(p, p, p, p)
+            }
+
+            val topRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val avatarCard = CardView(requireContext()).apply {
+                radius = 24f * density
+                cardElevation = 0f
+                setCardBackgroundColor(Color.parseColor("#E2E8F0"))
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            }
+            val avatarImg = ImageView(requireContext()).apply {
+                setImageResource(user.avatarRes)
+                imageTintList = null
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            avatarCard.addView(avatarImg)
+
+            val infoCol = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12)
+                }
             }
 
             val tvName = TextView(requireContext()).apply {
@@ -119,59 +184,124 @@ class FriendRequestsFragment : Fragment() {
                 setTextColor(Color.parseColor("#0F172A"))
                 setTypeface(null, Typeface.BOLD)
             }
+
+            val metaParts = mutableListOf<String>()
+            if (user.matchPercent > 0) metaParts.add("${user.matchPercent}% khớp gu")
+            if (user.genres.isNotEmpty()) metaParts.add(user.genres.take(3).joinToString(", "))
+            if (metaParts.isEmpty()) metaParts.add("@${user.handle}")
+
             val tvMeta = TextView(requireContext()).apply {
-                text = "Lời mời từ API • ${user.matchPercent}% khớp gu • ${user.genres.joinToString(", ")}"
+                text = metaParts.joinToString(" • ")
                 textSize = 11.5f
                 setTextColor(Color.parseColor("#64748B"))
-                setPadding(0, (3 * density).toInt(), 0, (10 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(2) }
             }
+
+            infoCol.addView(tvName)
+            infoCol.addView(tvMeta)
+            topRow.addView(avatarCard)
+            topRow.addView(infoCol)
 
             val btnRow = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
             }
-            val btnAccept = MaterialButton(requireContext()).apply {
-                text = "Chấp nhận"
-                isAllCaps = false
-                textSize = 12f
-                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
-                setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        context?.let { CineConnectStateManager.acceptFriendRequestSync(it, user.name) }
-                        if (isAdded && _binding != null) {
-                            updateBadgesAndVisibility()
-                            showCineMessage("Đã đồng ý kết bạn với ${user.name}")
-                        }
-                    }
-                }
-            }
+
             val btnDecline = MaterialButton(requireContext()).apply {
                 text = "Từ chối"
                 isAllCaps = false
                 textSize = 12f
+                setTypeface(null, Typeface.BOLD)
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
                 setTextColor(Color.parseColor("#334155"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = (8 * density).toInt()
+                cornerRadius = dp(14)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    marginEnd = dp(8)
                 }
-                setOnClickListener {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        context?.let { CineConnectStateManager.declineFriendRequestSync(it, user.name) }
-                        if (isAdded && _binding != null) {
-                            updateBadgesAndVisibility()
-                            showCineMessage("Đã từ chối lời mời của ${user.name}")
+            }
+
+            val btnAccept = MaterialButton(requireContext()).apply {
+                text = "Chấp nhận"
+                isAllCaps = false
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
+                setTextColor(Color.WHITE)
+                cornerRadius = dp(14)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    marginStart = dp(8)
+                }
+            }
+
+            btnAccept.setOnClickListener {
+                btnAccept.isEnabled = false
+                btnDecline.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val ctx = context ?: return@launch
+                    val ok = CineConnectStateManager.acceptFriendRequestSync(ctx, user.name)
+                    if (isAdded && _binding != null) {
+                        updateBadgesAndVisibility()
+                        renderDynamicSentRequests()
+                        if (ok) {
+                            showCineMessage(
+                                message = "Đã đồng ý kết bạn với ${user.name}",
+                                subtitle = "${user.name} đã có trong Bạn bè của bạn!",
+                                actionLabel = "XEM BẠN BÈ",
+                                onAction = { findNavController().navigate(R.id.friendsFragment) }
+                            )
+                        } else {
+                            showCineMessage("Không thể chấp nhận lời mời lúc này.")
                         }
                     }
                 }
             }
 
-            btnRow.addView(btnAccept)
+            btnDecline.setOnClickListener {
+                AlertDialog.Builder(requireContext())
+                    .setTitle("Từ chối lời mời")
+                    .setMessage("Bạn có chắc chắn muốn từ chối lời mời kết bạn của ${user.name}?")
+                    .setPositiveButton("Từ chối") { _, _ ->
+                        btnAccept.isEnabled = false
+                        btnDecline.isEnabled = false
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val ctx = context ?: return@launch
+                            val ok = CineConnectStateManager.declineFriendRequestSync(ctx, user.name)
+                            if (isAdded && _binding != null) {
+                                updateBadgesAndVisibility()
+                                renderDynamicSentRequests()
+                                showCineMessage(
+                                    if (ok) "Đã từ chối lời mời của ${user.name}"
+                                    else "Không thể từ chối lời mời lúc này."
+                                )
+                            }
+                        }
+                    }
+                    .setNegativeButton("Hủy", null)
+                    .show()
+            }
+
             btnRow.addView(btnDecline)
-            content.addView(tvName)
-            content.addView(tvMeta)
+            btnRow.addView(btnAccept)
+            content.addView(topRow)
             content.addView(btnRow)
             card.addView(content)
+
+            card.setOnClickListener {
+                findNavController().navigate(
+                    R.id.userProfileFragment,
+                    bundleOf(
+                        "user_name" to user.name,
+                        "user_id" to user.apiUserId
+                    )
+                )
+            }
+
             container.addView(card)
         }
     }
@@ -190,9 +320,15 @@ class FriendRequestsFragment : Fragment() {
         }
         viewsToRemove.forEach { sentContainer.removeView(it) }
 
-        for (user in sentList) {
-            val density = resources.displayMetrics.density
+        if (sentList.isEmpty()) {
+            sentContainer.addView(buildEmptyCard("Bạn chưa gửi lời mời kết bạn nào đang chờ phản hồi.", "dynamic_sent_empty"))
+            return
+        }
 
+        val density = resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
+
+        for (user in sentList) {
             val card = CardView(requireContext()).apply {
                 radius = 20f * density
                 cardElevation = 1f * density
@@ -200,14 +336,12 @@ class FriendRequestsFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = (12 * density).toInt()
-                }
+                ).apply { topMargin = dp(12) }
             }
 
             val cardContent = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
-                val p = (16 * density).toInt()
+                val p = dp(16)
                 setPadding(p, p, p, p)
             }
 
@@ -220,7 +354,7 @@ class FriendRequestsFragment : Fragment() {
                 radius = 24f * density
                 cardElevation = 0f
                 setCardBackgroundColor(Color.parseColor("#E2E8F0"))
-                layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             }
 
             val avatarImg = ImageView(requireContext()).apply {
@@ -233,7 +367,7 @@ class FriendRequestsFragment : Fragment() {
             val infoCol = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = (12 * density).toInt()
+                    marginStart = dp(12)
                 }
             }
 
@@ -244,16 +378,18 @@ class FriendRequestsFragment : Fragment() {
                 setTypeface(null, Typeface.BOLD)
             }
 
+            val subParts = mutableListOf("Đã gửi")
+            if (user.matchPercent > 0) subParts.add("${user.matchPercent}% Khớp gu")
+            if (user.favoriteCinema.isNotBlank()) subParts.add(user.favoriteCinema)
+
             val tvSub = TextView(requireContext()).apply {
-                text = "Đã gửi • ${user.matchPercent}% Khớp gu • ${user.favoriteCinema}"
+                text = subParts.joinToString(" • ")
                 textSize = 11.5f
                 setTextColor(Color.parseColor("#64748B"))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = (2 * density).toInt()
-                }
+                ).apply { topMargin = dp(2) }
             }
 
             infoCol.addView(tvName)
@@ -262,7 +398,6 @@ class FriendRequestsFragment : Fragment() {
             topRow.addView(avatarCard)
             topRow.addView(infoCol)
 
-            // Lỗi 14: Hiện hộp thoại xác nhận khi bấm "Hủy lời mời đã gửi"
             val btnCancel = MaterialButton(requireContext()).apply {
                 text = "Hủy lời mời đã gửi"
                 textSize = 12f
@@ -270,43 +405,45 @@ class FriendRequestsFragment : Fragment() {
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#334155"))
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
-                cornerRadius = (14 * density).toInt()
+                cornerRadius = dp(14)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    (42 * density).toInt()
-                ).apply {
-                    topMargin = (12 * density).toInt()
-                }
+                    dp(42)
+                ).apply { topMargin = dp(12) }
 
                 setOnClickListener {
                     AlertDialog.Builder(requireContext())
                         .setTitle("Hủy lời mời")
                         .setMessage("Bạn có chắc chắn muốn hủy lời mời kết bạn gửi tới ${user.name}?")
                         .setPositiveButton("Hủy lời mời") { _, _ ->
+                            isEnabled = false
                             viewLifecycleOwner.lifecycleScope.launch {
-                                context?.let { ctx ->
-                                    CineConnectStateManager.cancelFriendRequestSync(ctx, user.name)
-                                }
+                                val ctx = context ?: return@launch
+                                val ok = CineConnectStateManager.cancelFriendRequestSync(ctx, user.name)
                                 if (isAdded && _binding != null) {
                                     updateBadgesAndVisibility()
                                     renderDynamicSentRequests()
-                                }
-                            }
-                            showCineMessage(
-                                message = "Đã hủy lời mời kết bạn gửi tới ${user.name}",
-                                actionLabel = "HOÀN TÁC",
-                                onAction = {
-                                    viewLifecycleOwner.lifecycleScope.launch {
-                                        context?.let { ctx ->
-                                            CineConnectStateManager.sendFriendRequestSync(ctx, user.name)
-                                        }
-                                        if (isAdded && _binding != null) {
-                                            updateBadgesAndVisibility()
-                                            renderDynamicSentRequests()
-                                        }
+                                    if (ok) {
+                                        showCineMessage(
+                                            message = "Đã hủy lời mời kết bạn gửi tới ${user.name}",
+                                            actionLabel = "HOÀN TÁC",
+                                            onAction = {
+                                                viewLifecycleOwner.lifecycleScope.launch {
+                                                    context?.let { c ->
+                                                        CineConnectStateManager.sendFriendRequestSync(c, user.name)
+                                                    }
+                                                    if (isAdded && _binding != null) {
+                                                        updateBadgesAndVisibility()
+                                                        renderDynamicSentRequests()
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    } else {
+                                        showCineMessage("Không thể hủy lời mời lúc này.")
                                     }
                                 }
-                            )
+                            }
                         }
                         .setNegativeButton("Đóng", null)
                         .show()
@@ -320,7 +457,10 @@ class FriendRequestsFragment : Fragment() {
             card.setOnClickListener {
                 findNavController().navigate(
                     R.id.userProfileFragment,
-                    bundleOf("user_name" to user.name)
+                    bundleOf(
+                        "user_name" to user.name,
+                        "user_id" to user.apiUserId
+                    )
                 )
             }
 
@@ -383,7 +523,6 @@ class FriendRequestsFragment : Fragment() {
         }
     }
 
-    // Lỗi 5 & 14: Xác nhận khi từ chối, cập nhật tức thì danh sách bạn bè
     private fun setupRequestActions() {
         val items = listOf(
             Triple(binding.cardRequest1, binding.btnAccept1, binding.btnDecline1) to "Nguyễn Thảo Ly",
@@ -394,17 +533,18 @@ class FriendRequestsFragment : Fragment() {
             val (_, btnAccept, btnDecline) = controls
 
             btnAccept.setOnClickListener {
-                CineConnectStateManager.acceptFriendRequest(name)
-                updateBadgesAndVisibility()
-
-                showCineMessage(
-                    message = "Đã đồng ý kết bạn với $name",
-                    subtitle = "$name đã có trong Bạn bè của bạn!",
-                    actionLabel = "XEM BẠN BÈ",
-                    onAction = {
-                        findNavController().navigate(R.id.friendsFragment)
+                viewLifecycleOwner.lifecycleScope.launch {
+                    context?.let { CineConnectStateManager.acceptFriendRequestSync(it, name) }
+                    if (isAdded && _binding != null) {
+                        updateBadgesAndVisibility()
+                        showCineMessage(
+                            message = "Đã đồng ý kết bạn với $name",
+                            subtitle = "$name đã có trong Bạn bè của bạn!",
+                            actionLabel = "XEM BẠN BÈ",
+                            onAction = { findNavController().navigate(R.id.friendsFragment) }
+                        )
                     }
-                )
+                }
             }
 
             btnDecline.setOnClickListener {
@@ -412,18 +552,13 @@ class FriendRequestsFragment : Fragment() {
                     .setTitle("Từ chối lời mời")
                     .setMessage("Bạn có chắc chắn muốn từ chối lời mời kết bạn của $name?")
                     .setPositiveButton("Từ chối") { _, _ ->
-                        CineConnectStateManager.declineFriendRequest(name)
-                        updateBadgesAndVisibility()
-
-                        showCineMessage(
-                            message = "Đã từ chối lời mời kết bạn của $name",
-                            actionLabel = "HOÀN TÁC",
-                            onAction = {
-                                CineConnectStateManager.getUser(name).status = CineConnectStateManager.ConnectionStatus.REQUEST_RECEIVED
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            context?.let { CineConnectStateManager.declineFriendRequestSync(it, name) }
+                            if (isAdded && _binding != null) {
                                 updateBadgesAndVisibility()
-                                showCineMessage("Đã khôi phục lời mời kết bạn của $name")
+                                showCineMessage("Đã từ chối lời mời kết bạn của $name")
                             }
-                        )
+                        }
                     }
                     .setNegativeButton("Hủy", null)
                     .show()
