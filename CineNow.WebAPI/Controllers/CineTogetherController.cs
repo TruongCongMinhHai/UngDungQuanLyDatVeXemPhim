@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.CineTogether;
 using CineNow.WebAPI.DTOs.Common;
@@ -15,6 +15,8 @@ namespace CineNow.WebAPI.Controllers;
 [Authorize]
 public class CineTogetherController : ControllerBase
 {
+    private const string InviteLinkPrefix = "ROOM_INVITE|";
+
     private readonly CineNowDbContext _db;
 
     public CineTogetherController(CineNowDbContext db)
@@ -23,6 +25,7 @@ public class CineTogetherController : ControllerBase
     }
 
     // GET /api/rooms
+    // Mô hình phòng riêng tư: chỉ trả về lời mời dành cho user hiện tại và lịch sử các phòng user đã tạo/tham gia.
     [HttpGet]
     public async Task<ActionResult<ApiResponse<CineTogetherOverviewDto>>> GetOverview(
         CancellationToken cancellationToken)
@@ -31,15 +34,19 @@ public class CineTogetherController : ControllerBase
         if (userId is null)
             return Unauthorized(ApiResponse<CineTogetherOverviewDto>.Fail("Phiên đăng nhập không hợp lệ."));
 
-        var roomIds = await _db.ThanhVienPhongs
+        var memberRecords = await _db.ThanhVienPhongs
             .AsNoTracking()
-            .Where(tv => tv.MaNguoiDungNo == userId.Value && tv.TrangThaiThanhVien == "DANG_THAM_GIA")
-            .Select(tv => tv.MaPhongXemChungNo)
+            .Where(tv => tv.MaNguoiDungNo == userId.Value)
+            .Select(tv => new { tv.MaPhongXemChungNo, tv.TrangThaiThanhVien })
             .ToListAsync(cancellationToken);
+
+        var memberStatusByRoom = memberRecords.ToDictionary(x => x.MaPhongXemChungNo, x => x.TrangThaiThanhVien);
+        var participatedRoomIds = memberStatusByRoom.Keys.ToList();
 
         var rooms = await _db.PhongXemChungs
             .AsNoTracking()
-            .Where(r => roomIds.Contains(r.MaPhongXemChung) && r.TrangThaiPhong != "DA_HUY")
+            .Where(r => (r.MaNguoiDungNo == userId.Value || participatedRoomIds.Contains(r.MaPhongXemChung))
+                && r.TrangThaiPhong != "DA_HUY")
             .OrderByDescending(r => r.NgayTao)
             .Select(r => new
             {
@@ -72,7 +79,10 @@ public class CineTogetherController : ControllerBase
             })
             .ToListAsync(cancellationToken);
 
-        var overview = new CineTogetherOverviewDto();
+        var overview = new CineTogetherOverviewDto
+        {
+            LoiMoiThamGia = await GetReceivedInvitationsInternalAsync(userId.Value, cancellationToken)
+        };
 
         foreach (var r in rooms)
         {
@@ -102,6 +112,9 @@ public class CineTogetherController : ControllerBase
                 displayPoster = leading?.DuongDanPoster;
             }
 
+            var isActiveMember = memberStatusByRoom.TryGetValue(r.MaPhongXemChung, out var st)
+                && string.Equals(st, "DANG_THAM_GIA", StringComparison.OrdinalIgnoreCase);
+
             var item = new RoomOverviewItemDto
             {
                 MaPhongXemChung = r.MaPhongXemChung,
@@ -115,16 +128,316 @@ public class CineTogetherController : ControllerBase
                 TrangThaiPhong = r.TrangThaiPhong,
                 PhimDanDauHoacDaChot = displayMovie,
                 DuongDanPoster = displayPoster,
-                LaTruongPhong = r.MaNguoiDungNo == userId.Value
+                LaTruongPhong = r.MaNguoiDungNo == userId.Value,
+                DangThamGia = isActiveMember,
+                ConHoatDong = r.TrangThaiPhong == "DANG_BINH_CHON"
             };
 
-            if (r.TrangThaiPhong == "DANG_BINH_CHON")
+            overview.LichSuPhong.Add(item);
+
+            if (item.ConHoatDong && item.DangThamGia)
                 overview.PhongDangBinhChon.Add(item);
             else
                 overview.BuoiXemGanDay.Add(item);
         }
 
         return Ok(ApiResponse<CineTogetherOverviewDto>.Ok(overview, "Lấy tổng quan CineTogether thành công."));
+    }
+
+    // GET /api/rooms/invitations
+    [HttpGet("invitations")]
+    public async Task<ActionResult<ApiResponse<List<RoomInvitationDto>>>> GetMyInvitations(
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null)
+            return Unauthorized(ApiResponse<List<RoomInvitationDto>>.Fail("Phiên đăng nhập không hợp lệ."));
+
+        var items = await GetReceivedInvitationsInternalAsync(userId.Value, cancellationToken);
+        return Ok(ApiResponse<List<RoomInvitationDto>>.Ok(items, "Lấy danh sách lời mời tham gia phòng thành công."));
+    }
+
+    // GET /api/rooms/{roomId}/invitable-friends
+    [HttpGet("{roomId:int}/invitable-friends")]
+    public async Task<ActionResult<ApiResponse<List<InvitableFriendDto>>>> GetInvitableFriends(
+        int roomId,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null)
+            return Unauthorized(ApiResponse<List<InvitableFriendDto>>.Fail("Phiên đăng nhập không hợp lệ."));
+
+        var room = await _db.PhongXemChungs
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.MaPhongXemChung == roomId, cancellationToken);
+        if (room is null)
+            return NotFound(ApiResponse<List<InvitableFriendDto>>.Fail("Không tìm thấy phòng xem chung."));
+
+        if (room.MaNguoiDungNo != userId.Value)
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponse<List<InvitableFriendDto>>.Fail("Chỉ trưởng nhóm mới có quyền mời bạn bè vào phòng."));
+
+        var friendConnections = await _db.KetNoiBanBes
+            .AsNoTracking()
+            .Where(k => k.TrangThai == "BAN_BE"
+                && (k.MaNguoiDungGuiNo == userId.Value || k.MaNguoiDungNhanNo == userId.Value))
+            .Select(k => new
+            {
+                FriendId = k.MaNguoiDungGuiNo == userId.Value ? k.MaNguoiDungNhanNo : k.MaNguoiDungGuiNo,
+                HoTen = k.MaNguoiDungGuiNo == userId.Value ? k.NguoiDungNhan.HoTen : k.NguoiDungGui.HoTen,
+                Email = k.MaNguoiDungGuiNo == userId.Value ? k.NguoiDungNhan.Email : k.NguoiDungGui.Email,
+                AnhDaiDien = k.MaNguoiDungGuiNo == userId.Value ? k.NguoiDungNhan.AnhDaiDien : k.NguoiDungGui.AnhDaiDien
+            })
+            .ToListAsync(cancellationToken);
+
+        var activeMemberIds = (await _db.ThanhVienPhongs
+            .AsNoTracking()
+            .Where(tv => tv.MaPhongXemChungNo == roomId && tv.TrangThaiThanhVien == "DANG_THAM_GIA")
+            .Select(tv => tv.MaNguoiDungNo)
+            .ToListAsync(cancellationToken)).ToHashSet();
+
+        var roomInviteToken = $"{InviteLinkPrefix}roomId={roomId}|";
+        var pendingRecipientIds = (await _db.ThongBaos
+            .AsNoTracking()
+            .Where(tb => tb.LoaiThongBao == "CINE_TOGETHER"
+                && tb.DuLieuLienKet != null
+                && tb.DuLieuLienKet.StartsWith(roomInviteToken)
+                && tb.DuLieuLienKet.EndsWith("|status=PENDING"))
+            .Select(tb => tb.MaNguoiDungNo)
+            .ToListAsync(cancellationToken)).ToHashSet();
+
+        var list = friendConnections
+            .OrderBy(f => f.HoTen)
+            .Select(f => new InvitableFriendDto
+            {
+                MaNguoiDung = f.FriendId,
+                HoTen = f.HoTen,
+                Email = f.Email,
+                AnhDaiDien = f.AnhDaiDien,
+                DaLaThanhVien = activeMemberIds.Contains(f.FriendId),
+                DaGuiLoiMoiDangCho = pendingRecipientIds.Contains(f.FriendId)
+            })
+            .ToList();
+
+        return Ok(ApiResponse<List<InvitableFriendDto>>.Ok(list, "Lấy danh sách bạn bè CineConnect thành công."));
+    }
+
+    // POST /api/rooms/{roomId}/invitations
+    [HttpPost("{roomId:int}/invitations")]
+    public async Task<ActionResult<ApiResponse<RoomInvitationDto>>> SendInvitation(
+        int roomId,
+        [FromBody] SendRoomInvitationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null)
+            return Unauthorized(ApiResponse<RoomInvitationDto>.Fail("Phiên đăng nhập không hợp lệ."));
+
+        if (request.MaNguoiDungNhan == userId.Value)
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Bạn không thể tự gửi lời mời cho chính mình."));
+
+        var room = await _db.PhongXemChungs
+            .AsNoTracking()
+            .Include(r => r.RapChieu)
+            .Include(r => r.TruongPhong)
+            .FirstOrDefaultAsync(r => r.MaPhongXemChung == roomId, cancellationToken);
+
+        if (room is null)
+            return NotFound(ApiResponse<RoomInvitationDto>.Fail("Không tìm thấy phòng xem chung."));
+
+        if (room.MaNguoiDungNo != userId.Value)
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponse<RoomInvitationDto>.Fail("Chỉ trưởng nhóm mới có quyền gửi lời mời trực tiếp."));
+
+        if (room.TrangThaiPhong != "DANG_BINH_CHON")
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Phòng đã kết thúc, không thể gửi thêm lời mời."));
+
+        var activeCount = await _db.ThanhVienPhongs.CountAsync(
+            tv => tv.MaPhongXemChungNo == roomId && tv.TrangThaiThanhVien == "DANG_THAM_GIA",
+            cancellationToken);
+        if (activeCount >= room.SoThanhVienToiDa)
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Phòng đã đủ số lượng thành viên tối đa."));
+
+        var isFriend = await _db.KetNoiBanBes.AnyAsync(k =>
+            k.TrangThai == "BAN_BE"
+            && ((k.MaNguoiDungGuiNo == userId.Value && k.MaNguoiDungNhanNo == request.MaNguoiDungNhan)
+                || (k.MaNguoiDungGuiNo == request.MaNguoiDungNhan && k.MaNguoiDungNhanNo == userId.Value)),
+            cancellationToken);
+
+        if (!isFriend)
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Chỉ có thể gửi lời mời trực tiếp cho bạn bè trên CineConnect."));
+
+        var alreadyMember = await IsActiveMemberAsync(roomId, request.MaNguoiDungNhan, cancellationToken);
+        if (alreadyMember)
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Người này đã là thành viên của phòng."));
+
+        var roomInviteToken = $"{InviteLinkPrefix}roomId={roomId}|";
+        var hasPending = await _db.ThongBaos.AnyAsync(tb =>
+            tb.MaNguoiDungNo == request.MaNguoiDungNhan
+            && tb.LoaiThongBao == "CINE_TOGETHER"
+            && tb.DuLieuLienKet != null
+            && tb.DuLieuLienKet.StartsWith(roomInviteToken)
+            && tb.DuLieuLienKet.EndsWith("|status=PENDING"),
+            cancellationToken);
+
+        if (hasPending)
+            return BadRequest(ApiResponse<RoomInvitationDto>.Fail("Bạn đã gửi lời mời cho người này và đang chờ phản hồi."));
+
+        var now = DateTime.Now;
+        var invite = new ThongBao
+        {
+            MaNguoiDungNo = request.MaNguoiDungNhan,
+            TieuDe = $"Lời mời vào phòng: {room.TenPhong}",
+            NoiDung = $"{room.TruongPhong.HoTen} mời bạn tham gia phòng \"{room.TenPhong}\" (Mã phòng: {room.MaPinPhong}).",
+            LoaiThongBao = "CINE_TOGETHER",
+            DuLieuLienKet = BuildInviteLink(roomId, userId.Value, "PENDING"),
+            DaDoc = false,
+            NgayTao = now
+        };
+
+        _db.ThongBaos.Add(invite);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var dto = new RoomInvitationDto
+        {
+            MaLoiMoi = invite.MaThongBao,
+            MaPhongXemChung = room.MaPhongXemChung,
+            MaPhong = room.MaPinPhong,
+            TenPhong = room.TenPhong,
+            TenRap = room.RapChieu?.TenRap ?? "Chưa chọn rạp",
+            MaNguoiMoi = userId.Value,
+            TenNguoiMoi = room.TruongPhong.HoTen,
+            TrangThaiLoiMoi = "PENDING",
+            TrangThaiHienThi = "Đang chờ",
+            TrangThaiPhong = room.TrangThaiPhong,
+            NgayTao = invite.NgayTao
+        };
+
+        return Ok(ApiResponse<RoomInvitationDto>.Ok(dto, "Đã gửi lời mời tham gia phòng thành công."));
+    }
+
+    // POST /api/rooms/invitations/{inviteId}/accept
+    [HttpPost("invitations/{inviteId:long}/accept")]
+    public async Task<ActionResult<ApiResponse<RoomDetailDto>>> AcceptInvitation(
+        long inviteId,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null)
+            return Unauthorized(ApiResponse<RoomDetailDto>.Fail("Phiên đăng nhập không hợp lệ."));
+
+        var tb = await _db.ThongBaos.FirstOrDefaultAsync(t =>
+            t.MaThongBao == inviteId
+            && t.MaNguoiDungNo == userId.Value
+            && t.LoaiThongBao == "CINE_TOGETHER",
+            cancellationToken);
+
+        if (tb is null || !TryParseInviteLink(tb.DuLieuLienKet, out var roomId, out var inviterId, out var status))
+            return NotFound(ApiResponse<RoomDetailDto>.Fail("Không tìm thấy lời mời tham gia phòng."));
+
+        var room = await _db.PhongXemChungs.FirstOrDefaultAsync(r => r.MaPhongXemChung == roomId, cancellationToken);
+        if (room is null || room.TrangThaiPhong != "DANG_BINH_CHON")
+        {
+            if (status == "PENDING")
+            {
+                tb.DuLieuLienKet = BuildInviteLink(roomId, inviterId, "EXPIRED");
+                tb.DaDoc = true;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Lời mời đã hết hạn vì phòng đã kết thúc."));
+        }
+
+        if (status == "DECLINED")
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Lời mời này đã bị từ chối trước đó."));
+        if (status == "EXPIRED")
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Lời mời này đã hết hạn."));
+
+        var existingMember = await _db.ThanhVienPhongs.FirstOrDefaultAsync(
+            tv => tv.MaPhongXemChungNo == roomId && tv.MaNguoiDungNo == userId.Value,
+            cancellationToken);
+
+        if (existingMember is not null && existingMember.TrangThaiThanhVien == "DANG_THAM_GIA")
+        {
+            if (status != "ACCEPTED")
+            {
+                tb.DuLieuLienKet = BuildInviteLink(roomId, inviterId, "ACCEPTED");
+                tb.DaDoc = true;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            var existingDetail = await BuildRoomDetailAsync(roomId, userId.Value, cancellationToken);
+            return Ok(ApiResponse<RoomDetailDto>.Ok(existingDetail!, $"Bạn đã là thành viên của phòng {room.MaPinPhong}."));
+        }
+
+        var activeCount = await _db.ThanhVienPhongs.CountAsync(
+            tv => tv.MaPhongXemChungNo == roomId && tv.TrangThaiThanhVien == "DANG_THAM_GIA",
+            cancellationToken);
+        if (activeCount >= room.SoThanhVienToiDa)
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng đã đủ số lượng thành viên tối đa."));
+
+        if (existingMember is not null)
+        {
+            existingMember.TrangThaiThanhVien = "DANG_THAM_GIA";
+            existingMember.ThoiGianThamGia = DateTime.Now;
+        }
+        else
+        {
+            _db.ThanhVienPhongs.Add(new ThanhVienPhong
+            {
+                MaPhongXemChungNo = roomId,
+                MaNguoiDungNo = userId.Value,
+                VaiTroTrongPhong = "THANH_VIEN",
+                TrangThaiThanhVien = "DANG_THAM_GIA",
+                ThoiGianThamGia = DateTime.Now
+            });
+        }
+
+        tb.DuLieuLienKet = BuildInviteLink(roomId, inviterId, "ACCEPTED");
+        tb.DaDoc = true;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var detail = await BuildRoomDetailAsync(roomId, userId.Value, cancellationToken);
+        return Ok(ApiResponse<RoomDetailDto>.Ok(detail!, $"Đã chấp nhận lời mời và tham gia phòng {room.MaPinPhong}!"));
+    }
+
+    // POST /api/rooms/invitations/{inviteId}/decline
+    [HttpPost("invitations/{inviteId:long}/decline")]
+    public async Task<ActionResult<ApiResponse<object?>>> DeclineInvitation(
+        long inviteId,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId is null)
+            return Unauthorized(ApiResponse<object?>.Fail("Phiên đăng nhập không hợp lệ."));
+
+        var tb = await _db.ThongBaos.FirstOrDefaultAsync(t =>
+            t.MaThongBao == inviteId
+            && t.MaNguoiDungNo == userId.Value
+            && t.LoaiThongBao == "CINE_TOGETHER",
+            cancellationToken);
+
+        if (tb is null || !TryParseInviteLink(tb.DuLieuLienKet, out var roomId, out var inviterId, out var status))
+            return NotFound(ApiResponse<object?>.Fail("Không tìm thấy lời mời tham gia phòng."));
+
+        if (status != "PENDING")
+            return BadRequest(ApiResponse<object?>.Fail("Lời mời này đã được xử lý trước đó."));
+
+        var roomActive = await _db.PhongXemChungs.AnyAsync(
+            r => r.MaPhongXemChung == roomId && r.TrangThaiPhong == "DANG_BINH_CHON",
+            cancellationToken);
+
+        if (!roomActive)
+        {
+            tb.DuLieuLienKet = BuildInviteLink(roomId, inviterId, "EXPIRED");
+            tb.DaDoc = true;
+            await _db.SaveChangesAsync(cancellationToken);
+            return BadRequest(ApiResponse<object?>.Fail("Lời mời đã hết hạn do phòng đã kết thúc."));
+        }
+
+        tb.DuLieuLienKet = BuildInviteLink(roomId, inviterId, "DECLINED");
+        tb.DaDoc = true;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return Ok(ApiResponse<object?>.Ok(null, "Đã từ chối lời mời tham gia phòng."));
     }
 
     // POST /api/rooms
@@ -174,19 +487,19 @@ public class CineTogetherController : ControllerBase
                 return BadRequest(ApiResponse<RoomDetailDto>.Fail("Hệ thống chưa có phim đang chiếu để đề cử."));
         }
 
-        string pinCode;
+        string roomCode;
         do
         {
-            pinCode = $"CT{Random.Shared.Next(1000, 9999)}";
+            roomCode = $"CT-{Random.Shared.Next(1000, 9999)}";
         }
-        while (await _db.PhongXemChungs.AnyAsync(r => r.MaPinPhong == pinCode, cancellationToken));
+        while (await _db.PhongXemChungs.AnyAsync(r => r.MaPinPhong == roomCode, cancellationToken));
 
         await using var tx = await _db.Database.BeginTransactionAsync(cancellationToken);
 
         var now = DateTime.Now;
         var room = new PhongXemChung
         {
-            MaPinPhong = pinCode,
+            MaPinPhong = roomCode,
             TenPhong = request.TenPhong.Trim(),
             MaNguoiDungNo = userId.Value,
             MaRapChieuNo = cinemaId,
@@ -200,7 +513,7 @@ public class CineTogetherController : ControllerBase
         _db.PhongXemChungs.Add(room);
         await _db.SaveChangesAsync(cancellationToken);
 
-        // Bắt buộc thêm trưởng phòng vào ThanhVienPhong trong cùng transaction để có thể chat & bầu phim
+        // Thêm trưởng nhóm vào ThanhVienPhong trong cùng transaction
         _db.ThanhVienPhongs.Add(new ThanhVienPhong
         {
             MaPhongXemChungNo = room.MaPhongXemChung,
@@ -223,7 +536,7 @@ public class CineTogetherController : ControllerBase
         await tx.CommitAsync(cancellationToken);
 
         var detail = await BuildRoomDetailAsync(room.MaPhongXemChung, userId.Value, cancellationToken);
-        return Ok(ApiResponse<RoomDetailDto>.Ok(detail!, $"Tạo phòng thành công! Mã PIN: {room.MaPinPhong}"));
+        return Ok(ApiResponse<RoomDetailDto>.Ok(detail!, $"Tạo phòng thành công! Mã phòng: {room.MaPinPhong}"));
     }
 
     // POST /api/rooms/join
@@ -236,21 +549,20 @@ public class CineTogetherController : ControllerBase
         if (userId is null)
             return Unauthorized(ApiResponse<RoomDetailDto>.Fail("Phiên đăng nhập không hợp lệ."));
 
-        var rawPin = request.MaPinPhong.Trim().Replace(" ", "").TrimStart('#').ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(rawPin))
-            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Mã PIN phòng không hợp lệ."));
+        var normalized = NormalizeRoomCode(request.MaPinPhong);
+        var normalizedNoDash = normalized.Replace("-", "");
+        if (string.IsNullOrWhiteSpace(normalizedNoDash) || normalizedNoDash.Length < 4)
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Mã phòng không hợp lệ. Vui lòng nhập đúng mã (VD: CT-8821)."));
 
         var room = await _db.PhongXemChungs
             .FirstOrDefaultAsync(r =>
-                r.MaPinPhong.ToUpper() == rawPin
-                || r.MaPinPhong.ToUpper() == "#" + rawPin,
+                r.MaPinPhong.ToUpper() == normalized
+                || r.MaPinPhong.ToUpper() == normalizedNoDash
+                || r.MaPinPhong.ToUpper().Replace("-", "") == normalizedNoDash,
                 cancellationToken);
 
         if (room is null)
-            return NotFound(ApiResponse<RoomDetailDto>.Fail("Không tìm thấy phòng với mã PIN này."));
-
-        if (room.TrangThaiPhong != "DANG_BINH_CHON")
-            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng này đã chốt phim hoặc đã đóng."));
+            return NotFound(ApiResponse<RoomDetailDto>.Fail("Không tìm thấy phòng với mã phòng này."));
 
         var existingMember = await _db.ThanhVienPhongs
             .FirstOrDefaultAsync(tv =>
@@ -258,11 +570,18 @@ public class CineTogetherController : ControllerBase
                 && tv.MaNguoiDungNo == userId.Value,
                 cancellationToken);
 
+        // Nếu đã là thành viên đang tham gia: đưa về phòng hiện tại (hoặc báo đã kết thúc)
         if (existingMember is not null && existingMember.TrangThaiThanhVien == "DANG_THAM_GIA")
         {
+            if (room.TrangThaiPhong != "DANG_BINH_CHON")
+                return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng này đã kết thúc. Bạn có thể xem lại kết quả trong Lịch sử phòng gần đây."));
+
             var currentDetail = await BuildRoomDetailAsync(room.MaPhongXemChung, userId.Value, cancellationToken);
-            return Ok(ApiResponse<RoomDetailDto>.Ok(currentDetail!, "Bạn đã ở trong phòng này."));
+            return Ok(ApiResponse<RoomDetailDto>.Ok(currentDetail!, $"Chào mừng quay lại phòng {room.MaPinPhong}!"));
         }
+
+        if (room.TrangThaiPhong != "DANG_BINH_CHON")
+            return BadRequest(ApiResponse<RoomDetailDto>.Fail("Phòng này đã kết thúc, không thể tham gia thêm thành viên mới."));
 
         var activeCount = await _db.ThanhVienPhongs
             .CountAsync(tv =>
@@ -290,6 +609,25 @@ public class CineTogetherController : ControllerBase
             });
         }
 
+        // Nếu người dùng đang có lời mời PENDING cho đúng phòng này -> cập nhật sang ACCEPTED
+        var roomInviteToken = $"{InviteLinkPrefix}roomId={room.MaPhongXemChung}|";
+        var pendingInvites = await _db.ThongBaos
+            .Where(tb => tb.MaNguoiDungNo == userId.Value
+                && tb.LoaiThongBao == "CINE_TOGETHER"
+                && tb.DuLieuLienKet != null
+                && tb.DuLieuLienKet.StartsWith(roomInviteToken)
+                && tb.DuLieuLienKet.EndsWith("|status=PENDING"))
+            .ToListAsync(cancellationToken);
+
+        foreach (var inv in pendingInvites)
+        {
+            if (TryParseInviteLink(inv.DuLieuLienKet, out var rId, out var invId, out _))
+            {
+                inv.DuLieuLienKet = BuildInviteLink(rId, invId, "ACCEPTED");
+                inv.DaDoc = true;
+            }
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
 
         var detail = await BuildRoomDetailAsync(room.MaPhongXemChung, userId.Value, cancellationToken);
@@ -308,7 +646,7 @@ public class CineTogetherController : ControllerBase
 
         if (!await CanAccessRoomAsync(roomId, userId.Value, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponse<RoomDetailDto>.Fail("Bạn không phải thành viên của phòng này."));
+                ApiResponse<RoomDetailDto>.Fail("Chỉ thành viên của phòng mới được xem nội dung bình chọn."));
 
         var detail = await BuildRoomDetailAsync(roomId, userId.Value, cancellationToken);
         if (detail is null)
@@ -329,7 +667,7 @@ public class CineTogetherController : ControllerBase
 
         if (!await CanAccessRoomAsync(roomId, userId.Value, cancellationToken))
             return StatusCode(StatusCodes.Status403Forbidden,
-                ApiResponse<RoomMembersResponseDto>.Fail("Bạn không có quyền xem thành viên phòng này."));
+                ApiResponse<RoomMembersResponseDto>.Fail("Chỉ thành viên của phòng mới được xem danh sách thành viên."));
 
         var room = await _db.PhongXemChungs
             .AsNoTracking()
@@ -470,6 +808,25 @@ public class CineTogetherController : ControllerBase
             return BadRequest(ApiResponse<RoomResultDto>.Fail(ex.Message));
         }
 
+        // Các lời mời PENDING của phòng này tự động hết hạn khi phòng chốt phim
+        var roomInviteToken = $"{InviteLinkPrefix}roomId={roomId}|";
+        var pendingInvites = await _db.ThongBaos
+            .Where(tb => tb.LoaiThongBao == "CINE_TOGETHER"
+                && tb.DuLieuLienKet != null
+                && tb.DuLieuLienKet.StartsWith(roomInviteToken)
+                && tb.DuLieuLienKet.EndsWith("|status=PENDING"))
+            .ToListAsync(cancellationToken);
+
+        foreach (var inv in pendingInvites)
+        {
+            if (TryParseInviteLink(inv.DuLieuLienKet, out var rId, out var invId, out _))
+            {
+                inv.DuLieuLienKet = BuildInviteLink(rId, invId, "EXPIRED");
+            }
+        }
+        if (pendingInvites.Count > 0)
+            await _db.SaveChangesAsync(cancellationToken);
+
         var result = await BuildRoomResultAsync(roomId, cancellationToken);
         return Ok(ApiResponse<RoomResultDto>.Ok(result!, "Chốt phim bình chọn thành công!"));
     }
@@ -484,7 +841,12 @@ public class CineTogetherController : ControllerBase
         if (userId is null)
             return Unauthorized(ApiResponse<RoomResultDto>.Fail("Phiên đăng nhập không hợp lệ."));
 
-        if (!await CanAccessRoomAsync(roomId, userId.Value, cancellationToken))
+        var canViewResult = await CanAccessRoomAsync(roomId, userId.Value, cancellationToken)
+            || await _db.ThanhVienPhongs.AnyAsync(
+                tv => tv.MaPhongXemChungNo == roomId && tv.MaNguoiDungNo == userId.Value,
+                cancellationToken);
+
+        if (!canViewResult)
             return StatusCode(StatusCodes.Status403Forbidden,
                 ApiResponse<RoomResultDto>.Fail("Bạn không có quyền xem kết quả phòng này."));
 
@@ -516,7 +878,7 @@ public class CineTogetherController : ControllerBase
             return NotFound(ApiResponse<object?>.Fail("Bạn không phải thành viên đang tham gia phòng này."));
 
         if (member.VaiTroTrongPhong == "TRUONG_PHONG")
-            return BadRequest(ApiResponse<object?>.Fail("Trưởng phòng không thể rời khỏi phòng khi đang mở bình chọn."));
+            return BadRequest(ApiResponse<object?>.Fail("Trưởng nhóm không thể rời khỏi phòng khi đang mở bình chọn."));
 
         member.TrangThaiThanhVien = "DA_ROI_PHONG";
         await _db.SaveChangesAsync(cancellationToken);
@@ -608,6 +970,141 @@ public class CineTogetherController : ControllerBase
 
         return Ok(ApiResponse<RoomMessageDto>.Ok(dto, "Gửi tin nhắn phòng thành công."));
     }
+
+    // ==================== PRIVATE HELPERS ====================
+
+    private async Task<List<RoomInvitationDto>> GetReceivedInvitationsInternalAsync(
+        int userId,
+        CancellationToken cancellationToken)
+    {
+        var rawNotifs = await _db.ThongBaos
+            .Where(tb => tb.MaNguoiDungNo == userId
+                && tb.LoaiThongBao == "CINE_TOGETHER"
+                && tb.DuLieuLienKet != null
+                && tb.DuLieuLienKet.StartsWith(InviteLinkPrefix))
+            .OrderByDescending(tb => tb.NgayTao)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        if (rawNotifs.Count == 0)
+            return new List<RoomInvitationDto>();
+
+        var parsed = new List<(ThongBao Notif, int RoomId, int InviterId, string Status)>();
+        foreach (var n in rawNotifs)
+        {
+            if (TryParseInviteLink(n.DuLieuLienKet, out var rId, out var invId, out var st))
+            {
+                parsed.Add((n, rId, invId, st));
+            }
+        }
+
+        if (parsed.Count == 0)
+            return new List<RoomInvitationDto>();
+
+        var roomIds = parsed.Select(x => x.RoomId).Distinct().ToList();
+        var inviterIds = parsed.Select(x => x.InviterId).Distinct().ToList();
+
+        var roomsMap = await _db.PhongXemChungs
+            .AsNoTracking()
+            .Where(r => roomIds.Contains(r.MaPhongXemChung))
+            .Select(r => new
+            {
+                r.MaPhongXemChung,
+                r.MaPinPhong,
+                r.TenPhong,
+                TenRap = r.RapChieu != null ? r.RapChieu.TenRap : "Chưa chọn rạp",
+                r.TrangThaiPhong
+            })
+            .ToDictionaryAsync(r => r.MaPhongXemChung, cancellationToken);
+
+        var invitersMap = await _db.NguoiDungs
+            .AsNoTracking()
+            .Where(u => inviterIds.Contains(u.MaNguoiDung))
+            .ToDictionaryAsync(u => u.MaNguoiDung, u => u.HoTen, cancellationToken);
+
+        var needSave = false;
+        var result = new List<RoomInvitationDto>();
+
+        foreach (var item in parsed)
+        {
+            var hasRoom = roomsMap.TryGetValue(item.RoomId, out var room);
+            var effectiveStatus = item.Status;
+
+            if (effectiveStatus == "PENDING" && (!hasRoom || room!.TrangThaiPhong != "DANG_BINH_CHON"))
+            {
+                effectiveStatus = "EXPIRED";
+                item.Notif.DuLieuLienKet = BuildInviteLink(item.RoomId, item.InviterId, "EXPIRED");
+                needSave = true;
+            }
+
+            result.Add(new RoomInvitationDto
+            {
+                MaLoiMoi = item.Notif.MaThongBao,
+                MaPhongXemChung = item.RoomId,
+                MaPhong = room?.MaPinPhong ?? "",
+                TenPhong = room?.TenPhong ?? "Phòng đã đóng",
+                TenRap = room?.TenRap ?? "Chưa chọn rạp",
+                MaNguoiMoi = item.InviterId,
+                TenNguoiMoi = invitersMap.TryGetValue(item.InviterId, out var name) ? name : "Bạn bè CineConnect",
+                TrangThaiLoiMoi = effectiveStatus,
+                TrangThaiHienThi = MapInviteStatusLabel(effectiveStatus),
+                TrangThaiPhong = room?.TrangThaiPhong ?? "DA_HUY",
+                NgayTao = item.Notif.NgayTao
+            });
+        }
+
+        if (needSave)
+            await _db.SaveChangesAsync(cancellationToken);
+
+        return result
+            .OrderBy(i => i.TrangThaiLoiMoi == "PENDING" ? 0 : 1)
+            .ThenByDescending(i => i.NgayTao)
+            .ToList();
+    }
+
+    private static string BuildInviteLink(int roomId, int inviterId, string status)
+        => $"{InviteLinkPrefix}roomId={roomId}|inviterId={inviterId}|status={status}";
+
+    private static bool TryParseInviteLink(string? raw, out int roomId, out int inviterId, out string status)
+    {
+        roomId = 0;
+        inviterId = 0;
+        status = "PENDING";
+        if (string.IsNullOrWhiteSpace(raw) || !raw.StartsWith(InviteLinkPrefix, StringComparison.Ordinal))
+            return false;
+
+        var parts = raw.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var part in parts.Skip(1))
+        {
+            var kv = part.Split('=', 2);
+            if (kv.Length != 2) continue;
+            switch (kv[0])
+            {
+                case "roomId":
+                    int.TryParse(kv[1], out roomId);
+                    break;
+                case "inviterId":
+                    int.TryParse(kv[1], out inviterId);
+                    break;
+                case "status":
+                    status = kv[1].Trim().ToUpperInvariant();
+                    break;
+            }
+        }
+        return roomId > 0 && inviterId > 0;
+    }
+
+    private static string MapInviteStatusLabel(string status) => status switch
+    {
+        "PENDING" => "Đang chờ",
+        "ACCEPTED" => "Đã chấp nhận",
+        "DECLINED" => "Đã từ chối",
+        "EXPIRED" => "Đã hết hạn",
+        _ => "Đang chờ"
+    };
+
+    private static string NormalizeRoomCode(string raw)
+        => (raw ?? string.Empty).Trim().Replace(" ", "").TrimStart('#').ToUpperInvariant();
 
     private int? GetCurrentUserId()
     {
