@@ -1,4 +1,4 @@
-﻿@model List<AdminNotificationItemDto>
+@model List<AdminNotificationItemDto>
 @{
     ViewData["Title"] = "Quản lý Thông báo hệ thống";
     var type = ViewBag.Type as string ?? "";
@@ -7,9 +7,17 @@
     var apiError = ViewBag.ApiError as string;
     var customers = ViewBag.Customers as List<AdminUserListItemDto> ?? new List<AdminUserListItemDto>();
 
+    var sendTypes = new (string Code, string Label)[]
+    {
+        ("PHIM_SAP_CHIEU", "Nhắc lịch phim (PHIM_SAP_CHIEU)"),
+        ("VE_PHIM", "Đặt vé (VE_PHIM)"),
+        ("CINE_TOGETHER", "CineTogether (CINE_TOGETHER)"),
+        ("KET_BAN", "CineConnect (KET_BAN)")
+    };
+
     var notificationTypes = new[]
     {
-        "HE_THONG", "KHUYEN_MAI", "VE_PHIM", "PHIM_SAP_CHIEU", "CINE_TOGETHER", "KET_BAN", "TIN_NHAN"
+        "PHIM_SAP_CHIEU", "VE_PHIM", "CINE_TOGETHER", "KET_BAN", "HE_THONG", "KHUYEN_MAI", "TIN_NHAN"
     };
 }
 
@@ -39,9 +47,9 @@
             <div>
                 <label class="form-label">Loại thông báo</label>
                 <select name="LoaiThongBao" class="select w-100">
-                    @foreach (var nt in notificationTypes)
+                    @foreach (var nt in sendTypes)
                     {
-                        <option value="@nt">@nt</option>
+                        <option value="@nt.Code">@nt.Label</option>
                     }
                 </select>
             </div>

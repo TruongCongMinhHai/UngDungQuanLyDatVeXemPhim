@@ -18,12 +18,69 @@ data class RoomOverviewItemDto(
     val trangThaiPhong: String,
     val phimDanDauHoacDaChot: String?,
     val duongDanPoster: String?,
-    val laTruongPhong: Boolean
+    val laTruongPhong: Boolean,
+    val dangThamGia: Boolean = true,
+    val conHoatDong: Boolean = false
+)
+
+data class RoomInvitationDto(
+    val maLoiMoi: Long,
+    val maPhongXemChung: Int,
+    val maPhong: String,
+    val tenPhong: String,
+    val tenRap: String,
+    val maNguoiMoi: Int,
+    val tenNguoiMoi: String,
+    val trangThaiLoiMoi: String,
+    val trangThaiHienThi: String,
+    val trangThaiPhong: String,
+    val ngayTao: String
+)
+
+data class InvitableFriendDto(
+    val maNguoiDung: Int,
+    val hoTen: String,
+    val email: String,
+    val anhDaiDien: String?,
+    val daLaThanhVien: Boolean,
+    val daGuiLoiMoiDangCho: Boolean
+)
+
+data class PendingInviteSummaryDto(
+    val maLoiMoi: Long,
+    val maNguoiDung: Int,
+    val hoTen: String,
+    val email: String,
+    val ngayGui: String
+)
+
+data class SendRoomInvitationRequest(
+    val maNguoiDungNhan: Int
+)
+
+data class SendBatchRoomInvitationsRequest(
+    val maNguoiDungNhans: List<Int>
+)
+
+data class BatchInviteResultDto(
+    val soLoiMoiDaGui: Int,
+    val danhSachDaGui: List<String> = emptyList(),
+    val danhSachBoQua: List<String> = emptyList()
+)
+
+data class AddRoomMovieRequest(
+    val maPhim: Int
+)
+
+data class FinalizeRoomRequest(
+    val maPhimChot: Int? = null
 )
 
 data class CineTogetherOverviewDto(
-    val phongDangBinhChon: List<RoomOverviewItemDto>,
-    val buoiXemGanDay: List<RoomOverviewItemDto>
+    val phongDangBinhChon: List<RoomOverviewItemDto> = emptyList(),
+    val buoiXemGanDay: List<RoomOverviewItemDto> = emptyList(),
+    val loiMoiThamGia: List<RoomInvitationDto> = emptyList(),
+    val lichSuPhong: List<RoomOverviewItemDto> = emptyList()
 )
 
 data class CreateRoomRequest(
@@ -58,7 +115,7 @@ data class NominatedMovieVoteDto(
     val tyLePhanTram: Int,
     val laPhimDanDau: Boolean,
     val toiDaChon: Boolean,
-    val nguoiDaChon: List<String>
+    val nguoiDaChon: List<String> = emptyList()
 )
 
 data class RoomDetailDto(
@@ -69,15 +126,19 @@ data class RoomDetailDto(
     val tenTruongPhong: String,
     val laTruongPhong: Boolean,
     val tenRap: String,
+    val diaChiRap: String? = null,
     val thoiGianDuKien: String,
     val soThanhVienHienTai: Int,
     val soThanhVienToiDa: Int,
+    val soLoiMoiDangCho: Int = 0,
     val tuDongChiaTien: Boolean,
     val trangThaiPhong: String,
     val maPhimChot: Int?,
     val maPhimToiDaBau: Int?,
     val tongSoPhieuDaBau: Int,
-    val danhSachPhimDeCu: List<NominatedMovieVoteDto>
+    val dangHoaPhieu: Boolean = false,
+    val cacPhimHoaPhieuIds: List<Int> = emptyList(),
+    val danhSachPhimDeCu: List<NominatedMovieVoteDto> = emptyList()
 )
 
 data class RoomMemberItemDto(
@@ -95,10 +156,13 @@ data class RoomMembersResponseDto(
     val maPinPhong: String,
     val tenPhong: String,
     val trangThaiPhong: String,
+    val laTruongPhong: Boolean = false,
     val soThanhVienHienTai: Int,
     val soThanhVienToiDa: Int,
     val soChoConTrong: Int,
-    val thanhVien: List<RoomMemberItemDto>
+    val soLoiMoiDangCho: Int = 0,
+    val thanhVien: List<RoomMemberItemDto> = emptyList(),
+    val loiMoiDangCho: List<PendingInviteSummaryDto> = emptyList()
 )
 
 data class SplitBillItemDto(
@@ -146,6 +210,42 @@ interface CineTogetherApiService {
     @GET("api/rooms")
     suspend fun getRoomsOverview(): Response<ApiResponse<CineTogetherOverviewDto>>
 
+    @GET("api/rooms/invitations")
+    suspend fun getMyInvitations(): Response<ApiResponse<List<RoomInvitationDto>>>
+
+    @GET("api/rooms/{roomId}/invitable-friends")
+    suspend fun getInvitableFriends(
+        @Path("roomId") roomId: Int
+    ): Response<ApiResponse<List<InvitableFriendDto>>>
+
+    @POST("api/rooms/{roomId}/invitations")
+    suspend fun sendRoomInvitation(
+        @Path("roomId") roomId: Int,
+        @Body request: SendRoomInvitationRequest
+    ): Response<ApiResponse<RoomInvitationDto>>
+
+    @POST("api/rooms/{roomId}/invitations/batch")
+    suspend fun sendBatchRoomInvitations(
+        @Path("roomId") roomId: Int,
+        @Body request: SendBatchRoomInvitationsRequest
+    ): Response<ApiResponse<BatchInviteResultDto>>
+
+    @POST("api/rooms/{roomId}/movies")
+    suspend fun addNominatedMovie(
+        @Path("roomId") roomId: Int,
+        @Body request: AddRoomMovieRequest
+    ): Response<ApiResponse<RoomDetailDto>>
+
+    @POST("api/rooms/invitations/{inviteId}/accept")
+    suspend fun acceptInvitation(
+        @Path("inviteId") inviteId: Long
+    ): Response<ApiResponse<RoomDetailDto>>
+
+    @POST("api/rooms/invitations/{inviteId}/decline")
+    suspend fun declineInvitation(
+        @Path("inviteId") inviteId: Long
+    ): Response<ApiResponse<Any?>>
+
     @POST("api/rooms")
     suspend fun createRoom(
         @Body request: CreateRoomRequest
@@ -174,7 +274,8 @@ interface CineTogetherApiService {
 
     @POST("api/rooms/{roomId}/finalize")
     suspend fun finalizeRoom(
-        @Path("roomId") roomId: Int
+        @Path("roomId") roomId: Int,
+        @Body request: FinalizeRoomRequest? = null
     ): Response<ApiResponse<RoomResultDto>>
 
     @GET("api/rooms/{roomId}/result")

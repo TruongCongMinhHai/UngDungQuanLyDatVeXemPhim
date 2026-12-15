@@ -12,7 +12,6 @@
     android:paddingBottom="24dp"
     tools:context=".ui.cinetogether.RoomMembersBottomSheet">
 
-    <!-- Thanh kéo Bottom Sheet (Drag Handle) -->
     <View
         android:layout_width="40dp"
         android:layout_height="4dp"
@@ -21,7 +20,7 @@
         android:background="@drawable/bg_rounded_icon"
         android:backgroundTint="@color/cinenow_outline_variant" />
 
-    <!-- Tiêu đề & Thông tin phòng -->
+    <!-- Tiêu đề & Trạng thái phòng -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -35,23 +34,26 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/tvMembersSheetTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Thành viên nhóm (3/4)"
+                android:text="Thành viên nhóm"
                 android:textColor="@color/cinenow_text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvMembersSheetRoomName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Phòng: UIT Movie Weekend"
+                android:text="Đang tải..."
                 android:textColor="@color/cinenow_text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tvMembersSheetStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_rounded_icon"
@@ -64,12 +66,12 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Card Mời bạn bè & Sao chép mã PIN -->
+    <!-- Card Mã phòng & Sao chép -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="14dp"
         app:cardCornerRadius="12dp"
         app:cardElevation="0dp"
         app:strokeColor="@color/cinenow_primary_container"
@@ -97,9 +99,10 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvSheetRoomCode"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Mã PIN mời bạn: 889 966"
+                    android:text="Mã phòng: --"
                     android:textColor="@color/cinenow_on_primary_container"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -107,12 +110,11 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Chia sẻ mã để bạn bè cùng tham gia vote"
+                    android:text="Chia sẻ mã để bạn bè cùng tham gia bình chọn"
                     android:textColor="@color/cinenow_text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- Nút chép mã PIN -->
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCopyInvitePin"
                 style="@style/Widget.Material3.Button.TonalButton"
@@ -132,238 +134,45 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- DANH SÁCH THÀNH VIÊN -->
-
-    <!-- Thành viên 1: Nguyễn Tấn Chinh (Chủ phòng) -->
+    <!-- Danh sách thành viên thực tế -->
     <LinearLayout
+        android:id="@+id/layoutMembersContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="10dp">
+        android:orientation="vertical" />
 
-        <!-- Avatar hình tròn chữ C -->
-        <FrameLayout
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_rounded_icon"
-            android:backgroundTint="@color/cinenow_primary">
+    <!-- Mục tách biệt: Lời mời đang chờ phản hồi (không tính vào số thành viên) -->
+    <LinearLayout
+        android:id="@+id/layoutPendingInvitesSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="C"
-                android:textColor="@color/cinenow_white"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </FrameLayout>
+        <TextView
+            android:id="@+id/tvPendingInvitesHeader"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Lời mời đang chờ phản hồi"
+            android:textColor="@color/cinenow_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:id="@+id/layoutPendingInvitesContainer"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Nguyễn Tấn Chinh (Bạn)"
-                    android:textColor="@color/cinenow_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_rounded_icon"
-                    android:backgroundTint="@color/cinenow_primary_container"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="2dp"
-                    android:text="Chủ phòng"
-                    android:textColor="@color/cinenow_primary"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="✓ Đã chọn: Dune: Hành Tinh Cát 2"
-                android:textColor="@color/cinenow_success"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:layout_marginTop="6dp"
+            android:orientation="vertical" />
     </LinearLayout>
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/cinenow_outline" />
-
-    <!-- Thành viên 2: Trương Công Minh Hải -->
+    <!-- Hàng vị trí còn trống & Nút mời bạn bè CineConnect -->
     <LinearLayout
+        android:id="@+id/layoutEmptySlotRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="10dp">
-
-        <!-- Avatar hình tròn chữ H -->
-        <FrameLayout
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_rounded_icon"
-            android:backgroundTint="@color/cinenow_secondary">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="H"
-                android:textColor="@color/cinenow_white"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Trương Công Minh Hải"
-                    android:textColor="@color/cinenow_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_rounded_icon"
-                    android:backgroundTint="@color/cinenow_outline"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="2dp"
-                    android:text="Thành viên"
-                    android:textColor="@color/cinenow_text_secondary"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="✓ Đã chọn: Dune: Hành Tinh Cát 2"
-                android:textColor="@color/cinenow_success"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/cinenow_outline" />
-
-    <!-- Thành viên 3: Nguyễn Thành Nguyên -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="10dp">
-
-        <!-- Avatar hình tròn chữ N -->
-        <FrameLayout
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="@drawable/bg_rounded_icon"
-            android:backgroundTint="@color/cinenow_warning">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="N"
-                android:textColor="@color/cinenow_white"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Nguyễn Thành Nguyên"
-                    android:textColor="@color/cinenow_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_rounded_icon"
-                    android:backgroundTint="@color/cinenow_outline"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="2dp"
-                    android:text="Thành viên"
-                    android:textColor="@color/cinenow_text_secondary"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="✓ Đã chọn: Mai"
-                android:textColor="@color/cinenow_success"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/cinenow_outline" />
-
-    <!-- Slot 4: Vị trí còn trống -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingVertical="10dp">
@@ -392,9 +201,10 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/tvEmptySlotTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Vị trí còn trống (1/4)"
+                android:text="Vị trí còn trống"
                 android:textColor="@color/cinenow_text_secondary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -403,12 +213,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Chờ bạn bè nhập mã PIN..."
+                android:text="Mời bạn bè CineConnect hoặc chia sẻ mã phòng"
                 android:textColor="@color/cinenow_text_tertiary"
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Nút mời bạn bè -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnInviteFriend"
             style="@style/Widget.Material3.Button.OutlinedButton"
@@ -424,7 +233,6 @@
             app:strokeColor="@color/cinenow_primary" />
     </LinearLayout>
 
-    <!-- Nút Đóng Bottom Sheet -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnCloseSheet"
         android:layout_width="match_parent"

@@ -41,6 +41,7 @@ class SmartSeatSetupFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        peopleCount = (arguments?.getInt(SeatSelectionFragment.ARG_PEOPLE_COUNT, 1) ?: 1).coerceIn(1, 6)
         setupPeopleCounter()
         setupZoneOptions()
         injectAndSetupSeatTypeCard()

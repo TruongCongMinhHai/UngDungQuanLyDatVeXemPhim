@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.Common;
 using CineNow.WebAPI.DTOs.Tickets;
@@ -65,8 +65,8 @@ public class TicketsController : ControllerBase
         var isUpcoming = string.Equals(scope?.Trim(), "upcoming", StringComparison.OrdinalIgnoreCase);
 
         var orderedQuery = isUpcoming
-            ? query.OrderBy(d => d.SuatChieu.NgayChieu).ThenBy(d => d.SuatChieu.GioBatDau)
-            : query.OrderByDescending(d => d.NgayDat);
+            ? query.OrderByDescending(d => d.NgayDat).ThenByDescending(d => d.MaDonDatVe)
+            : query.OrderByDescending(d => d.NgayDat).ThenByDescending(d => d.MaDonDatVe);
 
         var tickets = await orderedQuery
             .Select(d => new TicketListItemDto

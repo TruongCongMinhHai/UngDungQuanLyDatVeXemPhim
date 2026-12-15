@@ -91,11 +91,7 @@ object SeatApiMapper {
 
     fun toDomainSeats(dto: SeatMapResponseDto): List<Seat> {
         return dto.seats.map { item ->
-            val seatType = if (
-                item.tenLoaiGhe.contains("VIP", ignoreCase = true) ||
-                item.tenLoaiGhe.contains("đôi", ignoreCase = true) ||
-                item.phuThuGhe > 0.0
-            ) {
+            val seatType = if (item.tenLoaiGhe.contains("VIP", ignoreCase = true)) {
                 SeatType.VIP
             } else {
                 SeatType.STANDARD

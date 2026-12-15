@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace CineNow.WebAPI.DTOs.CineTogether;
 
@@ -16,12 +16,81 @@ public class RoomOverviewItemDto
     public string? PhimDanDauHoacDaChot { get; set; }
     public string? DuongDanPoster { get; set; }
     public bool LaTruongPhong { get; set; }
+    public bool DangThamGia { get; set; }
+    public bool ConHoatDong { get; set; }
+}
+
+public class RoomInvitationDto
+{
+    public long MaLoiMoi { get; set; }
+    public int MaPhongXemChung { get; set; }
+    public string MaPhong { get; set; } = string.Empty;
+    public string TenPhong { get; set; } = string.Empty;
+    public string TenRap { get; set; } = string.Empty;
+    public int MaNguoiMoi { get; set; }
+    public string TenNguoiMoi { get; set; } = string.Empty;
+    public string TrangThaiLoiMoi { get; set; } = "PENDING";
+    public string TrangThaiHienThi { get; set; } = "Đang chờ";
+    public string TrangThaiPhong { get; set; } = "DANG_BINH_CHON";
+    public DateTime NgayTao { get; set; }
+}
+
+public class InvitableFriendDto
+{
+    public int MaNguoiDung { get; set; }
+    public string HoTen { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? AnhDaiDien { get; set; }
+    public bool DaLaThanhVien { get; set; }
+    public bool DaGuiLoiMoiDangCho { get; set; }
+}
+
+public class PendingInviteSummaryDto
+{
+    public long MaLoiMoi { get; set; }
+    public int MaNguoiDung { get; set; }
+    public string HoTen { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public DateTime NgayGui { get; set; }
+}
+
+public class SendRoomInvitationRequest
+{
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn bạn bè hợp lệ để mời.")]
+    public int MaNguoiDungNhan { get; set; }
+}
+
+public class SendBatchRoomInvitationsRequest
+{
+    [Required]
+    [MinLength(1, ErrorMessage = "Vui lòng chọn ít nhất một bạn bè để mời.")]
+    public List<int> MaNguoiDungNhans { get; set; } = new();
+}
+
+public class BatchInviteResultDto
+{
+    public int SoLoiMoiDaGui { get; set; }
+    public List<string> DanhSachDaGui { get; set; } = new();
+    public List<string> DanhSachBoQua { get; set; } = new();
+}
+
+public class AddRoomMovieRequest
+{
+    [Range(1, int.MaxValue)]
+    public int MaPhim { get; set; }
+}
+
+public class FinalizeRoomRequest
+{
+    public int? MaPhimChot { get; set; }
 }
 
 public class CineTogetherOverviewDto
 {
     public List<RoomOverviewItemDto> PhongDangBinhChon { get; set; } = new();
     public List<RoomOverviewItemDto> BuoiXemGanDay { get; set; } = new();
+    public List<RoomInvitationDto> LoiMoiThamGia { get; set; } = new();
+    public List<RoomOverviewItemDto> LichSuPhong { get; set; } = new();
 }
 
 public class CreateRoomRequest
@@ -39,13 +108,12 @@ public class CreateRoomRequest
 
     public bool TuDongChiaTien { get; set; } = true;
 
-    /// <summary>Danh sách mã phim đề cử. Nếu bỏ trống hệ thống lấy mặc định tối đa 3 phim đang chiếu.</summary>
     public List<int>? PhimDeCuIds { get; set; }
 }
 
 public class JoinRoomRequest
 {
-    [Required(ErrorMessage = "Vui lòng nhập mã PIN phòng.")]
+    [Required(ErrorMessage = "Vui lòng nhập mã phòng.")]
     [MaxLength(15)]
     public string MaPinPhong { get; set; } = string.Empty;
 }
@@ -87,14 +155,18 @@ public class RoomDetailDto
     public string TenTruongPhong { get; set; } = string.Empty;
     public bool LaTruongPhong { get; set; }
     public string TenRap { get; set; } = string.Empty;
+    public string? DiaChiRap { get; set; }
     public DateTime ThoiGianDuKien { get; set; }
     public int SoThanhVienHienTai { get; set; }
     public int SoThanhVienToiDa { get; set; }
+    public int SoLoiMoiDangCho { get; set; }
     public bool TuDongChiaTien { get; set; }
     public string TrangThaiPhong { get; set; } = string.Empty;
     public int? MaPhimChot { get; set; }
     public int? MaPhimToiDaBau { get; set; }
     public int TongSoPhieuDaBau { get; set; }
+    public bool DangHoaPhieu { get; set; }
+    public List<int> CacPhimHoaPhieuIds { get; set; } = new();
     public List<NominatedMovieVoteDto> DanhSachPhimDeCu { get; set; } = new();
 }
 
@@ -115,10 +187,13 @@ public class RoomMembersResponseDto
     public string MaPinPhong { get; set; } = string.Empty;
     public string TenPhong { get; set; } = string.Empty;
     public string TrangThaiPhong { get; set; } = string.Empty;
+    public bool LaTruongPhong { get; set; }
     public int SoThanhVienHienTai { get; set; }
     public int SoThanhVienToiDa { get; set; }
     public int SoChoConTrong { get; set; }
+    public int SoLoiMoiDangCho { get; set; }
     public List<RoomMemberItemDto> ThanhVien { get; set; } = new();
+    public List<PendingInviteSummaryDto> LoiMoiDangCho { get; set; } = new();
 }
 
 public class SplitBillItemDto

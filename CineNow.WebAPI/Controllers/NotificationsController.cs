@@ -1,7 +1,8 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.Common;
 using CineNow.WebAPI.DTOs.Notifications;
+using CineNow.WebAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,10 +15,12 @@ namespace CineNow.WebAPI.Controllers;
 public class NotificationsController : ControllerBase
 {
     private readonly CineNowDbContext _db;
+    private readonly NotificationService _notificationService;
 
-    public NotificationsController(CineNowDbContext db)
+    public NotificationsController(CineNowDbContext db, NotificationService notificationService)
     {
         _db = db;
+        _notificationService = notificationService;
     }
 
     // GET /api/me/notifications?unreadOnly=false
@@ -30,9 +33,12 @@ public class NotificationsController : ControllerBase
         if (userId is null)
             return Unauthorized(ApiResponse<NotificationListResponseDto>.Fail("Phiên đăng nhập không hợp lệ."));
 
+        await _notificationService.EnsureUpcomingShowtimeRemindersAsync(userId.Value, cancellationToken);
+
+        var allowed = NotificationService.AllowedTypes;
         var baseQuery = _db.ThongBaos
             .AsNoTracking()
-            .Where(t => t.MaNguoiDungNo == userId.Value);
+            .Where(t => t.MaNguoiDungNo == userId.Value && allowed.Contains(t.LoaiThongBao));
 
         var unreadCount = await baseQuery.CountAsync(t => !t.DaDoc, cancellationToken);
 
@@ -115,8 +121,9 @@ public class NotificationsController : ControllerBase
         if (userId is null)
             return Unauthorized(ApiResponse<object>.Fail("Phiên đăng nhập không hợp lệ."));
 
+        var allowed = NotificationService.AllowedTypes;
         var unreadList = await _db.ThongBaos
-            .Where(t => t.MaNguoiDungNo == userId.Value && !t.DaDoc)
+            .Where(t => t.MaNguoiDungNo == userId.Value && !t.DaDoc && allowed.Contains(t.LoaiThongBao))
             .ToListAsync(cancellationToken);
 
         if (unreadList.Count > 0)

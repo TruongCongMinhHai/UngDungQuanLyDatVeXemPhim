@@ -4,12 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ProgressBar
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
@@ -17,16 +22,23 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentVotingRoomBinding
+import com.ute.cinenow.network.AddRoomMovieRequest
 import com.ute.cinenow.network.ApiClient
+import com.ute.cinenow.network.CatalogApiService
 import com.ute.cinenow.network.CineTogetherApiService
 import com.ute.cinenow.network.NominatedMovieVoteDto
 import com.ute.cinenow.network.RoomDetailDto
+import com.ute.cinenow.network.SendBatchRoomInvitationsRequest
 import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.network.VoteMovieRequest
 import com.ute.cinenow.ui.tickets.TicketDataRepository
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class VotingRoomFragment : Fragment() {
@@ -34,12 +46,9 @@ class VotingRoomFragment : Fragment() {
     private var _binding: FragmentVotingRoomBinding? = null
     private val binding get() = _binding!!
 
-    // Fallback mock state khi chưa đăng nhập JWT
-    private var myVotedMovieId = 1
-
-    // Real API state
     private var roomId: Int = -1
     private var currentRoomDetail: RoomDetailDto? = null
+    private var pollingJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -52,12 +61,35 @@ class VotingRoomFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
         roomId = arguments?.getInt("room_id", -1) ?: -1
         setupHeader()
         setupListeners()
-        updateMockVoteUI()
         loadRoomDetailFromApi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadRoomDetailFromApi()
+        startAutoRefresh()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        pollingJob?.cancel()
+        pollingJob = null
+    }
+
+    private fun startAutoRefresh() {
+        pollingJob?.cancel()
+        if (roomId <= 0 || !TokenManager(requireContext()).isLoggedIn()) return
+        pollingJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                delay(5000)
+                if (isAdded && _binding != null) {
+                    loadRoomDetailFromApi(silent = true)
+                }
+            }
+        }
     }
 
     private fun setupHeader() {
@@ -66,284 +98,556 @@ class VotingRoomFragment : Fragment() {
         }
     }
 
-    private fun loadRoomDetailFromApi() {
-        if (roomId <= 0 || !TokenManager(requireContext()).isLoggedIn()) return
+    private fun loadRoomDetailFromApi(silent: Boolean = false) {
+        val ctx = context ?: return
+        if (roomId <= 0 || !TokenManager(ctx).isLoggedIn()) {
+            if (!silent) showCineMessage("Vui lòng đăng nhập và mở phòng hợp lệ")
+            return
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val service = ApiClient.service<CineTogetherApiService>(requireContext())
+                val service = ApiClient.service<CineTogetherApiService>(ctx)
                 val response = service.getRoomDetail(roomId)
                 val detail = response.body()?.data
-                if (_binding == null) return@launch
+                if (!isAdded || _binding == null) return@launch
 
                 if (response.isSuccessful && response.body()?.success == true && detail != null) {
                     bindApiRoomDetail(detail)
+                } else if (!silent && (response.code() == 403 || response.code() == 404)) {
+                    val err = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: "Chỉ thành viên của phòng mới được xem nội dung bình chọn."
+                    showCineMessage(err)
+                    findNavController().navigateUp()
                 }
             } catch (_: Exception) {
-                // Giữ dữ liệu fallback nếu mất kết nối
+                if (!silent && isAdded) {
+                    showCineMessage("Không thể tải thông tin phòng bình chọn")
+                }
             }
         }
     }
 
     private fun bindApiRoomDetail(detail: RoomDetailDto) {
         currentRoomDetail = detail
-        binding.tvRoomName.text = detail.tenPhong
-        binding.tvRoomPin.text = "#${detail.maPinPhong}"
-        binding.tvMemberStatus.text = "${detail.soThanhVienHienTai}/${detail.soThanhVienToiDa} thành viên"
-        binding.tvCountdown.text = "Rạp: ${detail.tenRap}"
-
         val isVotingOpen = detail.trangThaiPhong == "DANG_BINH_CHON"
-        binding.btnConfirmVote.text = if (isVotingOpen) "Chốt phim" else "Xem kết quả chốt phim"
 
-        val primaryColor = ContextCompat.getColor(requireContext(), R.color.cinenow_primary)
-        val outlineColor = ContextCompat.getColor(requireContext(), R.color.cinenow_outline)
-        val whiteColor = ContextCompat.getColor(requireContext(), R.color.cinenow_white)
+        binding.tvRoomName.text = detail.tenPhong
+        binding.tvRoomPin.text = "Mã phòng: ${detail.maPinPhong}"
 
-        val slots = listOf(
-            SlotViews(binding.cardMovie1, binding.tvLeaderMovie1, binding.btnVoteMovie1, binding.progressMovie1, binding.tvVotesMovie1),
-            SlotViews(binding.cardMovie2, binding.tvLeaderMovie2, binding.btnVoteMovie2, binding.progressMovie2, binding.tvVotesMovie2),
-            SlotViews(binding.cardMovie3, binding.tvLeaderMovie3, binding.btnVoteMovie3, binding.progressMovie3, binding.tvVotesMovie3)
-        )
+        val cinemaLine = if (!detail.diaChiRap.isNullOrBlank()) {
+            "${detail.tenRap} • ${detail.diaChiRap}"
+        } else {
+            detail.tenRap
+        }
+        binding.tvRoomCinema.text = cinemaLine
 
+        val datePart = TicketDataRepository.formatDate(detail.thoiGianDuKien)
+        val timePart = if (detail.thoiGianDuKien.length >= 16) detail.thoiGianDuKien.substring(11, 16) else ""
+        val statusText = if (isVotingOpen) "Đang hoạt động" else "Đã kết thúc"
+        binding.tvCountdown.text = if (timePart.isNotBlank()) {
+            "$statusText • Dự kiến $timePart $datePart"
+        } else {
+            "$statusText • Dự kiến $datePart"
+        }
+
+        val memberLine = StringBuilder("${detail.soThanhVienHienTai}/${detail.soThanhVienToiDa} thành viên đã vào phòng")
+        if (detail.soLoiMoiDangCho > 0 && isVotingOpen) {
+            memberLine.append(" • ${detail.soLoiMoiDangCho} lời mời đang chờ")
+        }
+        binding.tvMemberStatus.text = memberLine.toString()
+
+        binding.btnInviteFromRoom.visibility = if (detail.laTruongPhong && isVotingOpen) View.VISIBLE else View.GONE
+
+        binding.tvVoteRuleBanner.text = when {
+            !isVotingOpen -> "Phòng đã chốt phim thành công. Toàn bộ thao tác bình chọn đã được khóa."
+            detail.dangHoaPhieu -> "Đang hòa phiếu giữa ${detail.cacPhimHoaPhieuIds.size} phim dẫn đầu! Trưởng nhóm có thể nhấn \"Chốt phim\" để chọn phim cuối cùng."
+            else -> "Mỗi thành viên có 1 phiếu hợp lệ (có thể đổi phim trước khi chốt). Nếu hòa phiếu, trưởng nhóm sẽ chọn phim cuối cùng."
+        }
+
+        // Render danh sách phim đề cử động (tối đa 5 phim, cả trưởng nhóm & thành viên đều đề xuất được)
+        val maxNominated = 5
         val movies = detail.danhSachPhimDeCu
-        val maxVotes = movies.maxOfOrNull { it.soPhieu } ?: 0
-        val tiedAtTop = maxVotes > 0 && movies.count { it.soPhieu == maxVotes } > 1
+        binding.tvNominatedHeader.text = "Danh sách phim đề cử (${movies.size}/$maxNominated)"
 
-        slots.forEachIndexed { index, slot ->
-            val movie = movies.getOrNull(index)
-            if (movie == null) {
-                slot.card.visibility = View.GONE
-                return@forEachIndexed
-            }
-
-            slot.card.visibility = View.VISIBLE
-            findFirstShapeableImage(slot.card)?.setImageResource(
-                TicketDataRepository.resolvePosterRes(movie.duongDanPoster, movie.tenPhim)
-            )
-
-            val tvs = TicketDataRepository.collectTextViews(slot.card)
-            if (tvs.size >= 4) {
-                tvs[0].text = movie.tenPhim
-                tvs[2].text = "${movie.phanLoaiTuoi} • ${movie.thoiLuongPhut} phút"
-                tvs[3].text = "${movie.diemDanhGiaTB} ★  |  ${detail.tenRap}"
-            }
-
-            val isMine = movie.toiDaChon || (detail.maPhimToiDaBau == movie.maPhim)
-            if (isMine) {
-                slot.card.strokeColor = primaryColor
-                slot.card.strokeWidth = 4
-                slot.btnVote.text = "Đã bình chọn ✓"
-                slot.btnVote.backgroundTintList = ColorStateList.valueOf(primaryColor)
-                slot.btnVote.setTextColor(whiteColor)
+        if (isVotingOpen) {
+            binding.btnProposeMovie.visibility = View.VISIBLE
+            if (movies.size >= maxNominated) {
+                binding.btnProposeMovie.text = "Đã đủ $maxNominated/$maxNominated phim"
+                binding.btnProposeMovie.alpha = 0.65f
             } else {
-                slot.card.strokeColor = outlineColor
-                slot.card.strokeWidth = 2
-                slot.btnVote.text = "Bình chọn"
-                slot.btnVote.backgroundTintList = ColorStateList.valueOf(whiteColor)
-                slot.btnVote.setTextColor(primaryColor)
+                binding.btnProposeMovie.text = "+ Đề xuất phim"
+                binding.btnProposeMovie.alpha = 1f
             }
-            slot.btnVote.isEnabled = isVotingOpen
+        } else {
+            binding.btnProposeMovie.visibility = View.GONE
+        }
 
-            slot.progress.progress = movie.tyLePhanTram
-            slot.tvVotes.text = if (movie.nguoiDaChon.isNotEmpty()) {
+        val container = binding.layoutNominatedMoviesContainer
+        container.removeAllViews()
+
+        if (movies.isEmpty()) {
+            container.visibility = View.GONE
+            binding.cardEmptyNominatedMovies.visibility = View.VISIBLE
+            binding.btnAddNominatedMovie.visibility = if (isVotingOpen) View.VISIBLE else View.GONE
+        } else {
+            container.visibility = View.VISIBLE
+            binding.cardEmptyNominatedMovies.visibility = View.GONE
+            movies.forEach { movie ->
+                container.addView(buildNominatedMovieCard(detail, movie, isVotingOpen))
+            }
+        }
+
+        // Tiến độ bình chọn thực tế ở cuối màn hình
+        binding.tvVotingProgress.text = when {
+            !isVotingOpen -> "Đã chốt kết quả (${detail.tongSoPhieuDaBau}/${detail.soThanhVienHienTai} thành viên đã bình chọn)"
+            detail.tongSoPhieuDaBau >= detail.soThanhVienHienTai && detail.soThanhVienHienTai > 0 ->
+                "Tất cả ${detail.tongSoPhieuDaBau}/${detail.soThanhVienHienTai} thành viên đã bình chọn ✓"
+            else ->
+                "${detail.tongSoPhieuDaBau}/${detail.soThanhVienHienTai} thành viên đã bình chọn"
+        }
+
+        // Nút Chốt phim theo vai trò & trạng thái thực tế
+        binding.btnConfirmVote.text = when {
+            !isVotingOpen -> "Xem kết quả chốt phim"
+            !detail.laTruongPhong -> "Chờ trưởng nhóm chốt phim"
+            detail.tongSoPhieuDaBau == 0 -> "Chốt phim (chưa có phiếu)"
+            detail.dangHoaPhieu -> "Chốt phim (Chọn phim hòa phiếu)"
+            else -> "Chốt phim"
+        }
+        binding.btnConfirmVote.alpha = when {
+            !isVotingOpen -> 1f
+            detail.laTruongPhong && detail.tongSoPhieuDaBau > 0 -> 1f
+            else -> 0.6f
+        }
+    }
+
+    private fun buildNominatedMovieCard(
+        detail: RoomDetailDto,
+        movie: NominatedMovieVoteDto,
+        isVotingOpen: Boolean
+    ): MaterialCardView {
+        val ctx = requireContext()
+        val primaryColor = ContextCompat.getColor(ctx, R.color.cinenow_primary)
+        val outlineColor = ContextCompat.getColor(ctx, R.color.cinenow_outline)
+        val whiteColor = ContextCompat.getColor(ctx, R.color.cinenow_white)
+
+        val isMine = movie.toiDaChon || (detail.maPhimToiDaBau == movie.maPhim)
+        val isWinningClosed = !isVotingOpen && detail.maPhimChot == movie.maPhim
+        val isTiedCandidate = isVotingOpen && detail.dangHoaPhieu && detail.cacPhimHoaPhieuIds.contains(movie.maPhim)
+
+        val card = MaterialCardView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            setCardBackgroundColor(whiteColor)
+            radius = dp(14).toFloat()
+            cardElevation = 0f
+            strokeColor = if (isMine || isWinningClosed) primaryColor else outlineColor
+            strokeWidth = if (isMine || isWinningClosed) dp(2) else dp(1)
+        }
+
+        val rootCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+
+        val topRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        val poster = ImageView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(70), dp(100))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(TicketDataRepository.resolvePosterRes(movie.duongDanPoster, movie.tenPhim))
+        }
+
+        val infoCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+            }
+        }
+
+        val titleRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val titleTv = TextView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            text = movie.tenPhim
+            setTextColor(ContextCompat.getColor(ctx, R.color.cinenow_text_primary))
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+        }
+        titleRow.addView(titleTv)
+
+        val badgeText = when {
+            isWinningClosed -> "Đã chốt"
+            isTiedCandidate -> "Hòa phiếu"
+            movie.laPhimDanDau && movie.soPhieu > 0 -> "Dẫn đầu"
+            else -> null
+        }
+        if (badgeText != null) {
+            val badgeTv = TextView(ctx).apply {
+                text = badgeText
+                setBackgroundResource(R.drawable.bg_rounded_icon)
+                backgroundTintList = ColorStateList.valueOf(
+                    if (isTiedCandidate) Color.parseColor("#FEF3C7")
+                    else ContextCompat.getColor(ctx, R.color.cinenow_success_container)
+                )
+                setTextColor(
+                    if (isTiedCandidate) Color.parseColor("#B45309")
+                    else ContextCompat.getColor(ctx, R.color.cinenow_on_success_container)
+                )
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+            }
+            titleRow.addView(badgeTv)
+        }
+
+        val metaTv = TextView(ctx).apply {
+            text = "${movie.phanLoaiTuoi} • ${movie.thoiLuongPhut} phút"
+            setTextColor(ContextCompat.getColor(ctx, R.color.cinenow_text_secondary))
+            textSize = 12f
+            setPadding(0, dp(3), 0, 0)
+        }
+
+        val ratingTv = TextView(ctx).apply {
+            text = "★ ${movie.diemDanhGiaTB}  |  ${detail.tenRap}"
+            setTextColor(ContextCompat.getColor(ctx, R.color.cinenow_text_secondary))
+            textSize = 12f
+            setPadding(0, dp(3), 0, 0)
+        }
+
+        val btnVote = if (isMine) {
+            MaterialButton(ctx).apply {
+                text = "Đã bình chọn ✓"
+                setTextColor(whiteColor)
+                backgroundTintList = ColorStateList.valueOf(primaryColor)
+            }
+        } else {
+            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = if (isVotingOpen) "Bình chọn" else "Đã khóa"
+                setTextColor(primaryColor)
+                strokeColor = ColorStateList.valueOf(primaryColor)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            minHeight = dp(34)
+            setPadding(dp(14), 0, dp(14), 0)
+            isAllCaps = false
+            textSize = 12f
+            cornerRadius = dp(8)
+            isEnabled = isVotingOpen
+            setOnClickListener {
+                if (isVotingOpen && !isMine) {
+                    castVoteForMovie(movie)
+                }
+            }
+        }
+
+        infoCol.addView(titleRow)
+        infoCol.addView(metaTv)
+        infoCol.addView(ratingTv)
+        infoCol.addView(btnVote)
+
+        topRow.addView(poster)
+        topRow.addView(infoCol)
+
+        val progress = LinearProgressIndicator(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setIndicatorColor(primaryColor)
+            trackColor = outlineColor
+            trackCornerRadius = dp(4)
+            trackThickness = dp(6)
+            setProgress(movie.tyLePhanTram)
+        }
+
+        val votesTv = TextView(ctx).apply {
+            text = if (movie.nguoiDaChon.isNotEmpty()) {
                 "${movie.soPhieu} phiếu (${movie.tyLePhanTram}%) • ${movie.nguoiDaChon.joinToString(", ")}"
             } else {
                 "${movie.soPhieu} phiếu (${movie.tyLePhanTram}%)"
             }
-
-            if (movie.laPhimDanDau) {
-                slot.tvLeader.visibility = View.VISIBLE
-                slot.tvLeader.text = if (tiedAtTop) "Trưởng phòng chọn" else "Dẫn đầu"
-            } else {
-                slot.tvLeader.visibility = View.GONE
-            }
+            setTextColor(
+                if (movie.soPhieu > 0) primaryColor
+                else ContextCompat.getColor(ctx, R.color.cinenow_text_tertiary)
+            )
+            textSize = 11.5f
+            if (movie.soPhieu > 0) setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(4), 0, 0)
         }
+
+        rootCol.addView(topRow)
+        rootCol.addView(progress)
+        rootCol.addView(votesTv)
+        card.addView(rootCol)
+        return card
     }
 
     private fun setupListeners() {
         binding.btnCopyPin.setOnClickListener {
-            val pin = currentRoomDetail?.maPinPhong ?: "889966"
-            val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("CineTogether Room PIN", pin)
-            clipboard.setPrimaryClip(clip)
-            showCineMessage("Đã sao chép mã phòng: $pin")
+            val code = currentRoomDetail?.maPinPhong ?: return@setOnClickListener
+            copyRoomCode(code)
         }
 
-        val openMembersAction: (View) -> Unit = {
+        binding.btnViewMembers.setOnClickListener {
+            val detail = currentRoomDetail
             val bundle = bundleOf(
                 "room_id" to roomId,
-                "room_pin" to (currentRoomDetail?.maPinPhong ?: "889966")
+                "room_pin" to (detail?.maPinPhong ?: ""),
+                "is_leader" to (detail?.laTruongPhong ?: false)
             )
             findNavController().navigate(R.id.roomMembersBottomSheet, bundle)
         }
-        binding.btnViewMembers.setOnClickListener(openMembersAction)
-        binding.btnOpenMembers.setOnClickListener(openMembersAction)
 
-        binding.btnConfirmVote.setOnClickListener {
-            val detail = currentRoomDetail
-            if (detail != null) {
-                if (detail.trangThaiPhong != "DANG_BINH_CHON") {
-                    findNavController().navigate(
-                        R.id.voteResultFragment,
-                        bundleOf("room_id" to roomId, "group_name" to detail.tenPhong)
-                    )
-                    return@setOnClickListener
-                }
-                if (!detail.laTruongPhong) {
-                    showCineMessage("Chỉ trưởng phòng mới có quyền chốt phim")
-                    return@setOnClickListener
-                }
-
-                val winner = detail.danhSachPhimDeCu.firstOrNull { it.laPhimDanDau }
-                    ?: detail.danhSachPhimDeCu.firstOrNull()
-                val bundle = bundleOf(
-                    "room_id" to roomId,
-                    "group_name" to detail.tenPhong,
-                    "cinema_name" to detail.tenRap,
-                    "movie_title" to (winner?.tenPhim ?: ""),
-                    "movie_subtitle" to "${winner?.phanLoaiTuoi ?: "P"} • ${winner?.thoiLuongPhut ?: 120} phút",
-                    "poster_path" to (winner?.duongDanPoster ?: ""),
-                    "vote_stats" to "✓ ${winner?.soPhieu ?: 0}/${detail.tongSoPhieuDaBau} phiếu bình chọn (${winner?.tyLePhanTram ?: 0}%)"
-                )
-                findNavController().navigate(R.id.confirmVoteBottomSheet, bundle)
-            } else {
-                val winningKey = getMockWinningMovieKey()
-                findNavController().navigate(
-                    R.id.confirmVoteBottomSheet,
-                    bundleOf("winning_movie" to winningKey)
-                )
-            }
+        binding.btnInviteFromRoom.setOnClickListener {
+            openInviteFriendsPicker()
         }
 
-        binding.btnVoteMovie1.setOnClickListener { handleVoteSlot(0, 1, "Bạn đã bình chọn cho Dune: Hành Tinh Cát 2") }
-        binding.btnVoteMovie2.setOnClickListener { handleVoteSlot(1, 2, "Bạn đã bình chọn cho Mai (Phim đang dẫn đầu!)") }
-        binding.btnVoteMovie3.setOnClickListener { handleVoteSlot(2, 3, "Hòa phiếu! Lựa chọn của bạn (Trưởng phòng) sẽ quyết định.") }
+        binding.btnAddNominatedMovie.setOnClickListener {
+            openAddMoviePicker()
+        }
+
+        binding.btnProposeMovie.setOnClickListener {
+            openAddMoviePicker()
+        }
+
+        binding.btnConfirmVote.setOnClickListener {
+            handleConfirmVoteClick()
+        }
     }
 
-    private fun handleVoteSlot(slotIndex: Int, fallbackMovieNum: Int, fallbackMsg: String) {
-        val detail = currentRoomDetail
-        if (detail != null && roomId > 0 && TokenManager(requireContext()).isLoggedIn()) {
-            val movie = detail.danhSachPhimDeCu.getOrNull(slotIndex) ?: return
-            if (movie.toiDaChon || detail.maPhimToiDaBau == movie.maPhim) return
+    private fun handleConfirmVoteClick() {
+        val detail = currentRoomDetail ?: return
 
-            viewLifecycleOwner.lifecycleScope.launch {
-                try {
-                    val service = ApiClient.service<CineTogetherApiService>(requireContext())
-                    val response = service.voteMovie(roomId, VoteMovieRequest(maPhim = movie.maPhim))
-                    val body = response.body()
-                    if (_binding == null) return@launch
-
-                    if (response.isSuccessful && body?.success == true && body.data != null) {
-                        bindApiRoomDetail(body.data)
-                        showCineMessage(body.message.ifBlank { "Đã bình chọn phim ${movie.tenPhim}" })
-                    } else {
-                        val err = extractCineErrorMessage(response.errorBody()?.string())
-                            ?: body?.message
-                            ?: "Không thể bình chọn (${response.code()})"
-                        showCineMessage(err)
-                    }
-                } catch (ex: Exception) {
-                    if (_binding != null) {
-                        showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
-                    }
-                }
-            }
+        if (detail.trangThaiPhong != "DANG_BINH_CHON") {
+            findNavController().navigate(
+                R.id.voteResultFragment,
+                bundleOf("room_id" to roomId, "group_name" to detail.tenPhong)
+            )
             return
         }
 
-        if (myVotedMovieId != fallbackMovieNum) {
-            myVotedMovieId = fallbackMovieNum
-            updateMockVoteUI()
-            showCineMessage(fallbackMsg)
+        if (!detail.laTruongPhong) {
+            showCineMessage("Chỉ trưởng nhóm mới có quyền chốt phim")
+            return
+        }
+
+        if (detail.tongSoPhieuDaBau <= 0) {
+            showCineMessage("Chưa có phiếu bình chọn hợp lệ nào. Cần ít nhất 1 phiếu trước khi chốt phim.")
+            return
+        }
+
+        // Nếu hòa phiếu: cho trưởng nhóm chọn 1 phim trong nhóm hòa phiếu trước khi mở xác nhận chốt
+        if (detail.dangHoaPhieu && detail.cacPhimHoaPhieuIds.size > 1) {
+            val tiedMovies = detail.danhSachPhimDeCu.filter { detail.cacPhimHoaPhieuIds.contains(it.maPhim) }
+            val labels = tiedMovies.map { "${it.tenPhim} (${it.soPhieu} phiếu)" }.toTypedArray()
+
+            AlertDialog.Builder(requireContext())
+                .setTitle("Hòa phiếu – Trưởng nhóm chọn phim chốt")
+                .setItems(labels) { _, which ->
+                    openConfirmSheetForMovie(detail, tiedMovies[which], isTieBreak = true)
+                }
+                .setNegativeButton("Hủy", null)
+                .show()
+            return
+        }
+
+        val winner = detail.danhSachPhimDeCu.maxByOrNull { it.soPhieu } ?: return
+        openConfirmSheetForMovie(detail, winner, isTieBreak = false)
+    }
+
+    private fun openConfirmSheetForMovie(
+        detail: RoomDetailDto,
+        winner: NominatedMovieVoteDto,
+        isTieBreak: Boolean
+    ) {
+        val voteStats = if (isTieBreak) {
+            "✓ Hòa phiếu (${winner.soPhieu}/${detail.tongSoPhieuDaBau}) • Trưởng nhóm chốt phim này"
+        } else {
+            "✓ ${winner.soPhieu}/${detail.tongSoPhieuDaBau} phiếu bình chọn (${winner.tyLePhanTram}%)"
+        }
+
+        val bundle = bundleOf(
+            "room_id" to roomId,
+            "selected_movie_id" to winner.maPhim,
+            "group_name" to detail.tenPhong,
+            "cinema_name" to detail.tenRap,
+            "movie_title" to winner.tenPhim,
+            "movie_subtitle" to "${winner.phanLoaiTuoi} • ${winner.thoiLuongPhut} phút",
+            "poster_path" to (winner.duongDanPoster ?: ""),
+            "vote_stats" to voteStats
+        )
+        findNavController().navigate(R.id.confirmVoteBottomSheet, bundle)
+    }
+
+    private fun castVoteForMovie(movie: NominatedMovieVoteDto) {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(ctx)
+                val response = service.voteMovie(roomId, VoteMovieRequest(maPhim = movie.maPhim))
+                val body = response.body()
+                if (!isAdded || _binding == null) return@launch
+
+                if (response.isSuccessful && body?.success == true && body.data != null) {
+                    bindApiRoomDetail(body.data)
+                    showCineMessage("Đã bình chọn phim: ${movie.tenPhim}")
+                } else {
+                    val err = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: body?.message
+                        ?: "Không thể bình chọn (${response.code()})"
+                    showCineMessage(err)
+                }
+            } catch (ex: Exception) {
+                if (isAdded) showCineMessage("Lỗi kết nối máy chủ: ${ex.localizedMessage ?: "Không rõ"}")
+            }
         }
     }
 
-    private fun getMockWinningMovieKey(): String {
-        return when (myVotedMovieId) {
-            2 -> "mai"
-            3 -> "ngoai"
-            else -> "dune"
+    private fun openInviteFriendsPicker() {
+        val ctx = context ?: return
+        val detail = currentRoomDetail ?: return
+        if (!detail.laTruongPhong || detail.trangThaiPhong != "DANG_BINH_CHON") return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(ctx)
+                val response = service.getInvitableFriends(roomId)
+                if (!isAdded || _binding == null) return@launch
+
+                if (!response.isSuccessful || response.body()?.success != true) {
+                    val err = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: "Không thể tải danh sách bạn bè CineConnect"
+                    showCineMessage(err)
+                    return@launch
+                }
+
+                val friends = response.body()?.data.orEmpty()
+                showMultiInviteFriendsDialog(
+                    context = ctx,
+                    roomCode = detail.maPinPhong,
+                    friends = friends,
+                    onSendInvites = { selectedIds -> sendBatchInvites(selectedIds) },
+                    onShareCode = { copyRoomCode(detail.maPinPhong) }
+                )
+            } catch (_: Exception) {
+                if (isAdded) showCineMessage("Lỗi kết nối khi tải danh sách bạn bè")
+            }
         }
     }
 
-    private fun updateMockVoteUI() {
-        val primaryColor = ContextCompat.getColor(requireContext(), R.color.cinenow_primary)
-        val outlineColor = ContextCompat.getColor(requireContext(), R.color.cinenow_outline)
-        val whiteColor = ContextCompat.getColor(requireContext(), R.color.cinenow_white)
+    private fun sendBatchInvites(selectedIds: List<Int>) {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(ctx)
+                val response = service.sendBatchRoomInvitations(
+                    roomId,
+                    SendBatchRoomInvitationsRequest(maNguoiDungNhans = selectedIds)
+                )
+                if (!isAdded || _binding == null) return@launch
 
-        if (myVotedMovieId == 1) {
-            binding.cardMovie1.strokeColor = primaryColor
-            binding.cardMovie1.strokeWidth = 4
-            binding.btnVoteMovie1.text = "Đã bình chọn ✓"
-            binding.btnVoteMovie1.backgroundTintList = ColorStateList.valueOf(primaryColor)
-            binding.btnVoteMovie1.setTextColor(whiteColor)
-            binding.progressMovie1.progress = 67
-            binding.tvVotesMovie1.text = "2 phiếu (67%) • Bạn, Hải đã chọn"
-            binding.tvLeaderMovie1.visibility = View.VISIBLE
-        } else {
-            binding.cardMovie1.strokeColor = outlineColor
-            binding.cardMovie1.strokeWidth = 2
-            binding.btnVoteMovie1.text = "Bình chọn"
-            binding.btnVoteMovie1.backgroundTintList = ColorStateList.valueOf(whiteColor)
-            binding.btnVoteMovie1.setTextColor(primaryColor)
-            binding.progressMovie1.progress = 33
-            binding.tvVotesMovie1.text = "1 phiếu (33%) • Hải đã chọn"
-            binding.tvLeaderMovie1.visibility = View.GONE
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true) {
+                    showCineMessage(body.message.ifBlank { "Đã gửi lời mời thành công!" })
+                    loadRoomDetailFromApi(silent = true)
+                } else {
+                    val err = extractCineErrorMessage(response.errorBody()?.string())
+                        ?: body?.message
+                        ?: "Không thể gửi lời mời"
+                    showCineMessage(err)
+                }
+            } catch (_: Exception) {
+                if (isAdded) showCineMessage("Lỗi kết nối khi gửi lời mời")
+            }
         }
-
-        if (myVotedMovieId == 2) {
-            binding.cardMovie2.strokeColor = primaryColor
-            binding.cardMovie2.strokeWidth = 4
-            binding.btnVoteMovie2.text = "Đã bình chọn ✓"
-            binding.btnVoteMovie2.backgroundTintList = ColorStateList.valueOf(primaryColor)
-            binding.btnVoteMovie2.setTextColor(whiteColor)
-            binding.progressMovie2.progress = 67
-            binding.tvVotesMovie2.text = "2 phiếu (67%) • Bạn, Nguyên đã chọn"
-            binding.tvLeaderMovie2.visibility = View.VISIBLE
-        } else {
-            binding.cardMovie2.strokeColor = outlineColor
-            binding.cardMovie2.strokeWidth = 2
-            binding.btnVoteMovie2.text = "Bình chọn"
-            binding.btnVoteMovie2.backgroundTintList = ColorStateList.valueOf(whiteColor)
-            binding.btnVoteMovie2.setTextColor(primaryColor)
-            binding.progressMovie2.progress = 33
-            binding.tvVotesMovie2.text = "1 phiếu (33%) • Nguyên đã chọn"
-            binding.tvLeaderMovie2.visibility = View.GONE
-        }
-
-        if (myVotedMovieId == 3) {
-            binding.cardMovie3.strokeColor = primaryColor
-            binding.cardMovie3.strokeWidth = 4
-            binding.btnVoteMovie3.text = "Đã bình chọn ✓"
-            binding.btnVoteMovie3.backgroundTintList = ColorStateList.valueOf(primaryColor)
-            binding.btnVoteMovie3.setTextColor(whiteColor)
-            binding.progressMovie3.progress = 33
-            binding.tvVotesMovie3.text = "1 phiếu (33%) • Bạn đã chọn"
-            binding.tvLeaderMovie3.visibility = View.VISIBLE
-            binding.tvLeaderMovie3.text = "Trưởng phòng chọn"
-        } else {
-            binding.cardMovie3.strokeColor = outlineColor
-            binding.cardMovie3.strokeWidth = 2
-            binding.btnVoteMovie3.text = "Bình chọn"
-            binding.btnVoteMovie3.backgroundTintList = ColorStateList.valueOf(whiteColor)
-            binding.btnVoteMovie3.setTextColor(primaryColor)
-            binding.progressMovie3.progress = 0
-            binding.tvVotesMovie3.text = "0 phiếu (0%)"
-            binding.tvLeaderMovie3.visibility = View.GONE
-        }
-
-        binding.btnConfirmVote.text = "Chốt phim"
     }
 
-    private data class SlotViews(
-        val card: MaterialCardView,
-        val tvLeader: TextView,
-        val btnVote: MaterialButton,
-        val progress: ProgressBar,
-        val tvVotes: TextView
-    )
+    private fun openAddMoviePicker() {
+        val ctx = context ?: return
+        val detail = currentRoomDetail ?: return
+        if (detail.trangThaiPhong != "DANG_BINH_CHON") {
+            showCineMessage("Phòng đã kết thúc, không thể đề xuất thêm phim")
+            return
+        }
+        val existingIds = detail.danhSachPhimDeCu.map { it.maPhim }.toSet()
+        if (existingIds.size >= 5) {
+            showCineMessage("Mỗi phòng chỉ được tối đa 5 phim đề cử")
+            return
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val catalogApi = ApiClient.service<CatalogApiService>(ctx)
+                val response = catalogApi.getMovies(status = "DANG_CHIEU")
+                if (!isAdded || _binding == null) return@launch
+
+                val movies = response.body()?.data.orEmpty().filter { !existingIds.contains(it.maPhim) }
+                if (movies.isEmpty()) {
+                    showCineMessage("Tất cả phim đang chiếu đã có trong danh sách đề cử của phòng")
+                    return@launch
+                }
+
+                val labels = movies.map { "${it.tenPhim} (${it.phanLoaiTuoi} • ${it.thoiLuongPhut}p • ★ ${it.diemDanhGiaTB})" }.toTypedArray()
+                AlertDialog.Builder(ctx)
+                    .setTitle("Đề xuất phim vào phòng (${existingIds.size}/5)")
+                    .setItems(labels) { _, which ->
+                        addNominatedMovie(movies[which].maPhim)
+                    }
+                    .setNegativeButton("Đóng", null)
+                    .show()
+            } catch (_: Exception) {
+                if (isAdded) showCineMessage("Lỗi tải danh sách phim")
+            }
+        }
+    }
+
+    private fun addNominatedMovie(movieId: Int) {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val service = ApiClient.service<CineTogetherApiService>(ctx)
+                val response = service.addNominatedMovie(roomId, AddRoomMovieRequest(maPhim = movieId))
+                if (!isAdded || _binding == null) return@launch
+
+                val body = response.body()
+                if (response.isSuccessful && body?.success == true && body.data != null) {
+                    bindApiRoomDetail(body.data)
+                    showCineMessage("Đã thêm phim vào danh sách đề cử")
+                } else {
+                    val err = extractCineErrorMessage(response.errorBody()?.string()) ?: body?.message ?: "Không thể thêm phim"
+                    showCineMessage(err)
+                }
+            } catch (_: Exception) {
+                if (isAdded) showCineMessage("Lỗi kết nối khi thêm phim")
+            }
+        }
+    }
+
+    private fun copyRoomCode(code: String) {
+        val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("CineTogether Room Code", code)
+        clipboard.setPrimaryClip(clip)
+        showCineMessage("Đã sao chép mã phòng: $code")
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroyView() {
+        pollingJob?.cancel()
+        pollingJob = null
         super.onDestroyView()
         _binding = null
     }

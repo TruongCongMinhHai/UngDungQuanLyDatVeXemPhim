@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using CineNow.WebAPI.Data;
 using CineNow.WebAPI.DTOs.Admin;
 using CineNow.WebAPI.DTOs.Common;
@@ -38,7 +38,7 @@ public class AdminController : ControllerBase
             TongVe = await _db.DonDatVes.CountAsync(cancellationToken),
             VeSapXem = await _db.DonDatVes.CountAsync(d => d.TrangThaiVe == "SAP_XEM", cancellationToken),
             TongDoanhThu = await _db.DonDatVes
-                .Where(d => d.TrangThaiVe == "SAP_XEM" || d.TrangThaiVe == "DA_DUNG")
+                .Where(d => d.TrangThaiVe == "SAP_XEM" || d.TrangThaiVe == "DA_SU_DUNG")
                 .SumAsync(d => (decimal?)d.TongThanhToan, cancellationToken) ?? 0m,
             TongThongBao = await _db.ThongBaos.CountAsync(cancellationToken),
             ThongBaoChuaDoc = await _db.ThongBaos.CountAsync(t => !t.DaDoc, cancellationToken),

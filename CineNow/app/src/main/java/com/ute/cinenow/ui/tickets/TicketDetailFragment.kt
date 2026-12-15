@@ -16,6 +16,7 @@ import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.TicketDetailDto
 import com.ute.cinenow.network.TicketsApiService
 import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.utils.showCineMessage
 import kotlinx.coroutines.launch
 
@@ -42,13 +43,21 @@ class TicketDetailFragment : Fragment() {
     private fun bindFallbackTicketData() {
         val ticketKey = arguments?.getString("ticket_key") ?: "dune"
         val ticket = TicketDataRepository.getTicket(ticketKey)
+        val passedTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)?.takeIf { it.isNotBlank() }
 
         binding.tvCinemaName.text = ticket.cinemaName
         binding.tvFormatBadge.text = ticket.formatTag
         binding.tvAgeRating.text = ticket.ageRating
-        binding.tvMovieTitle.text = ticket.movieTitle
+        binding.tvMovieTitle.text = (passedTitle ?: ticket.movieTitle).uppercase()
         binding.tvMovieSubtitle.text = ticket.movieSubtitle
-        binding.imgDetailPoster.setImageResource(ticket.posterResId)
+        val initialPoster = if (passedTitle != null) {
+            TicketDataRepository.resolvePosterRes(null, passedTitle)
+        } else {
+            ticket.posterResId
+        }
+        binding.imgDetailPoster.setImageResource(initialPoster)
+        binding.imgLargeQrCode.imageTintList = null
+        binding.imgLargeQrCode.setImageResource(R.drawable.ma_qr)
 
         binding.tvShowTime.text = ticket.showTime
         binding.tvShowDate.text = ticket.showDate
@@ -91,7 +100,8 @@ class TicketDetailFragment : Fragment() {
     }
 
     private fun loadTicketDetailFromApi() {
-        val orderId = arguments?.getInt("order_id", -1) ?: -1
+        val orderId = (arguments?.getInt("order_id", -1) ?: -1).takeIf { it > 0 }
+            ?: (arguments?.getInt("booking_id", -1) ?: -1)
         if (orderId <= 0 || !TokenManager(requireContext()).isLoggedIn()) return
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -120,6 +130,8 @@ class TicketDetailFragment : Fragment() {
         binding.imgDetailPoster.setImageResource(
             TicketDataRepository.resolvePosterRes(detail.duongDanPoster, detail.tenPhim)
         )
+        binding.imgLargeQrCode.imageTintList = null
+        binding.imgLargeQrCode.setImageResource(R.drawable.ma_qr)
 
         binding.tvShowTime.text = TicketDataRepository.formatTime(detail.gioBatDau)
         binding.tvShowDate.text = TicketDataRepository.formatDate(detail.ngayChieu)

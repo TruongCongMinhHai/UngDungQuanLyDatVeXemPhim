@@ -21,6 +21,7 @@ import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.HomeApiService
 import com.ute.cinenow.network.HomeAreaDto
 import com.ute.cinenow.network.HomeResponseDto
+import com.ute.cinenow.network.NotificationApiService
 import com.ute.cinenow.network.TokenManager
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.utils.ReminderStore
@@ -39,6 +40,7 @@ class HomeFragment : Fragment() {
     private lateinit var upcomingAdapter: HomeUpcomingAdapter
 
     private val homeApi by lazy { ApiClient.service<HomeApiService>(requireContext()) }
+    private val notificationApi by lazy { ApiClient.service<NotificationApiService>(requireContext()) }
     private val tokenManager by lazy { TokenManager(requireContext()) }
 
     private var availableAreas: List<HomeAreaDto> = emptyList()
@@ -60,6 +62,30 @@ class HomeFragment : Fragment() {
         loadHomeFromApi(selectedKhuVucId)
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationDot()
+    }
+
+    private fun refreshNotificationDot() {
+        if (!tokenManager.isLoggedIn()) {
+            unreadNotificationCount = 0
+            binding.viewNotificationDot.isVisible = false
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val resp = notificationApi.getMyNotifications(unreadOnly = true)
+                if (!isAdded || _binding == null) return@launch
+                val count = resp.body()?.data?.soChuaDoc ?: return@launch
+                unreadNotificationCount = count
+                binding.viewNotificationDot.isVisible = count > 0
+            } catch (_: Exception) {
+                // Giữ trạng thái hiện tại nếu mất mạng
+            }
+        }
+    }
+
     private fun bindUserHeader() {
         val fullName = tokenManager.getUserName()
         if (!fullName.isNullOrBlank()) {
@@ -70,16 +96,38 @@ class HomeFragment : Fragment() {
     private fun setupLists() {
         cineMatchAdapter = HomeCineMatchAdapter(
             items = sampleCineMatch(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
-            onBookClick = { navigate(R.id.showtimeFragment) }
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
+            onBookClick = { movie ->
+                openShowtime(
+                    movieId = movie.movieId,
+                    title = movie.title,
+                    ageRating = movie.ageRating,
+                    duration = movie.duration,
+                    format = movie.format,
+                    genre = "",
+                    rating = movie.rating,
+                    posterRes = movie.posterRes
+                )
+            }
         )
         binding.rvCineMatch.layoutManager = LinearLayoutManager(requireContext())
         binding.rvCineMatch.adapter = cineMatchAdapter
 
         hotMovieAdapter = HomeHotMovieAdapter(
             items = sampleHotMovies(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
-            onBookClick = { navigate(R.id.showtimeFragment) }
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
+            onBookClick = { movie ->
+                openShowtime(
+                    movieId = movie.movieId,
+                    title = movie.title,
+                    ageRating = movie.ageRating,
+                    duration = movie.duration,
+                    format = "",
+                    genre = movie.genre,
+                    rating = movie.rating,
+                    posterRes = movie.posterRes
+                )
+            }
         )
         binding.rvHotMovies.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
@@ -87,7 +135,7 @@ class HomeFragment : Fragment() {
 
         upcomingAdapter = HomeUpcomingAdapter(
             items = sampleUpcoming(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
             onReminderChanged = { movie, isOn ->
                 syncReminderWithApi(movie.movieId, isOn)
                 showCineMessage(
@@ -108,12 +156,7 @@ class HomeFragment : Fragment() {
 
     private fun setupClicks() {
         binding.btnNotification.setOnClickListener {
-            val msg = if (unreadNotificationCount > 0) {
-                "Bạn có $unreadNotificationCount thông báo chưa đọc"
-            } else {
-                "Chưa có thông báo mới"
-            }
-            toast(msg)
+            navigate(R.id.notificationsFragment)
         }
         binding.btnLocation.setOnClickListener { showLocationMenu() }
 
@@ -251,10 +294,37 @@ class HomeFragment : Fragment() {
 
     private fun navigate(destinationId: Int) = findNavController().navigate(destinationId)
 
-    // Mở Chi tiết phim đúng với phim vừa bấm (truyền tên phim sang màn kia)
-    private fun openMovieDetail(title: String) = findNavController().navigate(
+    // Mở Chi tiết phim đúng với phim vừa bấm (truyền cả movieId + tên phim)
+    private fun openMovieDetail(movieId: Int, title: String) = findNavController().navigate(
         R.id.movieDetailFragment,
-        bundleOf(MovieDetailFragment.ARG_MOVIE_TITLE to title)
+        bundleOf(
+            MovieDetailFragment.ARG_MOVIE_ID to movieId,
+            MovieDetailFragment.ARG_MOVIE_TITLE to title
+        )
+    )
+
+    // Mở Chọn suất chiếu đúng với phim vừa bấm
+    private fun openShowtime(
+        movieId: Int,
+        title: String,
+        ageRating: String,
+        duration: String,
+        format: String,
+        genre: String,
+        rating: String,
+        posterRes: Int
+    ) = findNavController().navigate(
+        R.id.showtimeFragment,
+        bundleOf(
+            MovieDetailFragment.ARG_MOVIE_ID to movieId,
+            MovieDetailFragment.ARG_MOVIE_TITLE to title,
+            "arg_movie_age" to ageRating,
+            "arg_movie_duration" to duration,
+            "arg_movie_format" to format,
+            "arg_movie_genre" to genre,
+            "arg_movie_rating" to rating,
+            "arg_movie_poster_res" to posterRes
+        )
     )
 
     private fun toast(message: String) = showCineMessage(message)

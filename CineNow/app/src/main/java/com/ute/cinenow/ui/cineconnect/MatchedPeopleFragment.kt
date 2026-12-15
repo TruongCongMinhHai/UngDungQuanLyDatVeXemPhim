@@ -2,13 +2,19 @@ package com.ute.cinenow.ui.cineconnect
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -25,12 +31,7 @@ class MatchedPeopleFragment : Fragment() {
     private var _binding: FragmentMatchedPeopleBinding? = null
     private val binding get() = _binding!!
 
-    private val memberData = listOf(
-        "Trần Bảo Long",
-        "Nguyễn Thảo Ly",
-        "Đặng Tuấn Kiệt",
-        "Lê Hoàng Minh"
-    )
+    private var sortByHighestMatch: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,7 +46,6 @@ class MatchedPeopleFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         setupHeader()
         setupSearchAndFilter()
-        setupMemberActions()
 
         val initialKw = arguments?.getString("search_keyword")
         if (!initialKw.isNullOrBlank()) {
@@ -53,15 +53,13 @@ class MatchedPeopleFragment : Fragment() {
         }
     }
 
-    private var sortByHighestMatch: Boolean = false
-
     override fun onResume() {
         super.onResume()
-        refreshAllMemberCards()
+        renderMemberList()
         viewLifecycleOwner.lifecycleScope.launch {
             val ctx = context ?: return@launch
             if (CineConnectStateManager.syncFromApi(ctx) && isAdded && _binding != null) {
-                refreshAllMemberCards()
+                renderMemberList()
             }
         }
     }
@@ -75,86 +73,9 @@ class MatchedPeopleFragment : Fragment() {
         }
     }
 
-    private fun refreshAllMemberCards() {
-        val matchBadges = listOf(
-            binding.tvMatchPercent1 to memberData[0],
-            binding.tvMatchPercent2 to memberData[1],
-            binding.tvMatchPercent3 to memberData[2],
-            binding.tvMatchPercent4 to memberData[3]
-        )
-        for ((badge, name) in matchBadges) {
-            val user = CineConnectStateManager.getUser(name)
-            badge.text = "Khớp gu: ${user.matchPercent}%"
-        }
-
-        val addButtons = listOf(
-            binding.btnAddFriend1 to memberData[0],
-            binding.btnAddFriend2 to memberData[1],
-            binding.btnAddFriend3 to memberData[2],
-            binding.btnAddFriend4 to memberData[3]
-        )
-        for ((btn, name) in addButtons) {
-            when {
-                CineConnectStateManager.isFriend(name) -> {
-                    btn.text = "Nhắn tin"
-                    btn.setIconResource(R.drawable.ic_auth_mail_filled)
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#10B981"))
-                    btn.isEnabled = true
-                    btn.alpha = 1f
-                }
-                CineConnectStateManager.isRequestReceived(name) -> {
-                    btn.text = "Chấp nhận lời mời"
-                    btn.icon = null
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#0284C7"))
-                    btn.isEnabled = true
-                    btn.alpha = 1f
-                }
-                CineConnectStateManager.isRequestSent(name) -> {
-                    btn.text = "Đã gửi lời mời"
-                    btn.icon = null
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#94A3B8"))
-                    btn.isEnabled = false
-                    btn.alpha = 0.9f
-                }
-                else -> {
-                    btn.text = "Kết bạn"
-                    btn.setIconResource(R.drawable.ic_home_people)
-                    btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
-                    btn.isEnabled = true
-                    btn.alpha = 1f
-                }
-            }
-        }
-    }
-
     private fun setupSearchAndFilter() {
-        val memberCards: List<Pair<View, String>> = listOf(
-            Pair(binding.cardMember1, "trần bảo long cinenow landmark 81 tp.hcm imax khoa học viễn tưởng 4dx"),
-            Pair(binding.cardMember2, "nguyễn thảo ly cinenow hai bà trưng tp.hcm anime tâm lý ghibli"),
-            Pair(binding.cardMember3, "đặng tuấn kiệt cinenow bitexco q1 tp.hcm hành động phiêu lưu marvel"),
-            Pair(binding.cardMember4, "lê hoàng minh cinenow landmark 81 tp.hcm tâm lý giật gân nolan")
-        )
-
-        // Hiển thị ban đầu đúng số lượng người thực tế
-        binding.tvFoundCount.text = "Tìm thấy ${memberCards.size} người"
-
-        binding.etSearchPeople.doAfterTextChanged { editable ->
-            val keyword = editable?.toString()?.trim()?.lowercase().orEmpty()
-            var visibleCount = 0
-
-            for (item in memberCards) {
-                val card = item.first
-                val searchContent = item.second
-                val matched = keyword.isEmpty() || searchContent.contains(keyword)
-                card.visibility = if (matched) View.VISIBLE else View.GONE
-                if (matched) visibleCount++
-            }
-
-            // Đếm động chính xác theo số thẻ hiển thị
-            binding.tvFoundCount.text = when {
-                visibleCount == 0 -> "Không tìm thấy người phù hợp"
-                else -> "Tìm thấy $visibleCount người"
-            }
+        binding.etSearchPeople.doAfterTextChanged {
+            renderMemberList()
         }
 
         binding.tvSortBy.setOnClickListener {
@@ -164,38 +85,20 @@ class MatchedPeopleFragment : Fragment() {
             } else {
                 "Sắp xếp: Mới nhất"
             }
-            val parent = binding.cardMember1.parent as? ViewGroup ?: return@setOnClickListener
-            val baseIndex = listOf(
-                binding.cardMember1,
-                binding.cardMember2,
-                binding.cardMember3,
-                binding.cardMember4
-            ).minOf { parent.indexOfChild(it) }.coerceAtLeast(0)
-
-            val cardsWithName = listOf(
-                binding.cardMember1 to memberData[0],
-                binding.cardMember2 to memberData[1],
-                binding.cardMember3 to memberData[2],
-                binding.cardMember4 to memberData[3]
-            )
-            val ordered = if (sortByHighestMatch) {
-                cardsWithName.sortedByDescending { CineConnectStateManager.getUser(it.second).matchPercent }
-            } else {
-                cardsWithName
-            }
-            for ((card, _) in cardsWithName) {
-                parent.removeView(card)
-            }
-            for ((offset, pair) in ordered.withIndex()) {
-                parent.addView(pair.first, baseIndex + offset)
-            }
+            renderMemberList()
         }
 
         binding.btnFilterPeople.setOnClickListener {
-            showCineMessage("Bộ lọc", subtitle = "Đang lọc người có cùng sở thích tại khu vực TP.HCM")
+            sortByHighestMatch = !sortByHighestMatch
+            binding.tvSortBy.text = if (sortByHighestMatch) {
+                "Sắp xếp: Khớp gu cao nhất"
+            } else {
+                "Sắp xếp: Mới nhất"
+            }
+            renderMemberList()
+            showCineMessage("Bộ lọc", subtitle = binding.tvSortBy.text.toString())
         }
 
-        // Đồng bộ màu nền và màu chữ cho Chip để luôn dễ đọc
         val chips = listOf(binding.chipAll, binding.chipArea, binding.chipSciFi)
         fun highlightChip(target: View) {
             for (c in chips) {
@@ -233,74 +136,392 @@ class MatchedPeopleFragment : Fragment() {
         }
     }
 
-    private fun setupMemberActions() {
-        val profileButtons = listOf(
-            binding.btnViewProfile1 to memberData[0],
-            binding.btnViewProfile2 to memberData[1],
-            binding.btnViewProfile3 to memberData[2],
-            binding.btnViewProfile4 to memberData[3]
-        )
+    private fun renderMemberList() {
+        val container = binding.cardMember1.parent as? LinearLayout ?: return
+        binding.cardMember1.visibility = View.GONE
+        binding.cardMember2.visibility = View.GONE
+        binding.cardMember3.visibility = View.GONE
+        binding.cardMember4.visibility = View.GONE
 
-        for ((btnProfile, memberName) in profileButtons) {
-            btnProfile.setOnClickListener {
-                val member = CineConnectStateManager.getUser(memberName)
+        val toRemove = mutableListOf<View>()
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            if (child.tag == "dynamic_matched_item") {
+                toRemove.add(child)
+            }
+        }
+        toRemove.forEach { container.removeView(it) }
+
+        val keyword = binding.etSearchPeople.text?.toString()?.trim()?.lowercase().orEmpty()
+        var users = CineConnectStateManager.getAllUsers().filter { user ->
+            if (keyword.isEmpty()) return@filter true
+            val searchable = buildString {
+                append(user.name).append(' ')
+                append(user.handle).append(' ')
+                append(user.bio).append(' ')
+                append(user.favoriteCinema).append(' ')
+                append(user.genres.joinToString(" ")).append(' ')
+                append(user.favoriteMovies.joinToString(" "))
+                if (user.favoriteCinema.isBlank()) {
+                    append(" tp.hcm")
+                }
+            }.lowercase()
+            searchable.contains(keyword)
+        }
+
+        if (sortByHighestMatch) {
+            users = users.sortedByDescending { it.matchPercent }
+        }
+
+        binding.tvFoundCount.text = if (users.isEmpty()) {
+            "Không tìm thấy người phù hợp"
+        } else {
+            "Tìm thấy ${users.size} người"
+        }
+
+        val density = resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
+
+        if (users.isEmpty()) {
+            val emptyCard = CardView(requireContext()).apply {
+                tag = "dynamic_matched_item"
+                radius = 20f * density
+                cardElevation = 1f * density
+                setCardBackgroundColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+            val tvEmpty = TextView(requireContext()).apply {
+                text = "Không có thành viên nào khớp từ khóa \"$keyword\"."
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#64748B"))
+                gravity = Gravity.CENTER
+                val p = dp(20)
+                setPadding(p, p, p, p)
+            }
+            emptyCard.addView(tvEmpty)
+            container.addView(emptyCard)
+            return
+        }
+
+        for (user in users) {
+            container.addView(buildMemberCard(user, density))
+        }
+    }
+
+    private fun buildMemberCard(user: CineConnectStateManager.CineUser, density: Float): View {
+        val dp = { value: Int -> (value * density).toInt() }
+
+        val card = CardView(requireContext()).apply {
+            tag = "dynamic_matched_item"
+            radius = 20f * density
+            cardElevation = 1f * density
+            setCardBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+
+        val content = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = dp(16)
+            setPadding(p, p, p, p)
+        }
+
+        // Hàng đầu: Avatar + Tên + Badge khớp gu
+        val topRow = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val avatarFrame = FrameLayout(requireContext()).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50))
+        }
+        val avatarCard = CardView(requireContext()).apply {
+            radius = 25f * density
+            cardElevation = 0f
+            setCardBackgroundColor(Color.parseColor("#E2E8F0"))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val ivAvatar = ImageView(requireContext()).apply {
+            setImageResource(user.avatarRes)
+            imageTintList = null
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        avatarCard.addView(ivAvatar)
+        avatarFrame.addView(avatarCard)
+
+        if (user.isOnline) {
+            val dotWrap = FrameLayout(requireContext()).apply {
+                background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_camera_circle)
+                backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                layoutParams = FrameLayout.LayoutParams(dp(14), dp(14)).apply {
+                    gravity = Gravity.BOTTOM or Gravity.END
+                }
+            }
+            val dotInner = View(requireContext()).apply {
+                background = ContextCompat.getDrawable(requireContext(), R.drawable.bg_camera_circle)
+                backgroundTintList = ColorStateList.valueOf(Color.parseColor("#10B981"))
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            }
+            dotWrap.addView(dotInner)
+            avatarFrame.addView(dotWrap)
+        }
+
+        val infoCol = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(8)
+            }
+        }
+
+        val tvName = TextView(requireContext()).apply {
+            text = if (user.age > 0) "${user.name} (${user.age})" else user.name
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        val subRow = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(3) }
+        }
+        val ivTicket = ImageView(requireContext()).apply {
+            setImageResource(R.drawable.ic_ticket)
+            imageTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
+            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12))
+        }
+        val tvSub = TextView(requireContext()).apply {
+            text = if (user.favoriteCinema.isNotBlank()) user.favoriteCinema else "@${user.handle}"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#64748B"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(4) }
+        }
+        subRow.addView(ivTicket)
+        subRow.addView(tvSub)
+
+        infoCol.addView(tvName)
+        infoCol.addView(subRow)
+
+        val tvMatch = TextView(requireContext()).apply {
+            text = "Khớp gu: ${user.matchPercent}%"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#4F46E5"))
+            setBackgroundResource(R.drawable.bg_rounded_icon)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EEF2FF"))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+
+        topRow.addView(avatarFrame)
+        topRow.addView(infoCol)
+        if (user.matchPercent > 0) {
+            topRow.addView(tvMatch)
+        }
+        content.addView(topRow)
+
+        if (user.bio.isNotBlank()) {
+            val tvBio = TextView(requireContext()).apply {
+                text = user.bio
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#334155"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+            content.addView(tvBio)
+        }
+
+        if (user.genres.isNotEmpty()) {
+            val tagRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+            for (g in user.genres.take(3)) {
+                val tvTag = TextView(requireContext()).apply {
+                    text = g
+                    textSize = 10.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#334155"))
+                    setBackgroundResource(R.drawable.bg_rounded_icon)
+                    backgroundTintList = ColorStateList.valueOf(Color.parseColor("#F1F5F9"))
+                    setPadding(dp(9), dp(4), dp(9), dp(4))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                }
+                tagRow.addView(tvTag)
+            }
+            content.addView(tagRow)
+        }
+
+        // 2 nút: Xem hồ sơ / Kết bạn (4 trạng thái)
+        val btnRow = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+
+        val btnProfile = MaterialButton(requireContext()).apply {
+            text = "Xem hồ sơ"
+            isAllCaps = false
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#4F46E5"))
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#EEF2FF"))
+            setIconResource(R.drawable.ic_person)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            iconPadding = dp(5)
+            iconSize = dp(15)
+            iconTint = ColorStateList.valueOf(Color.parseColor("#4F46E5"))
+            cornerRadius = dp(12)
+            insetTop = 0
+            insetBottom = 0
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+            setOnClickListener {
                 findNavController().navigate(
                     R.id.userProfileFragment,
                     bundleOf(
-                        "user_name" to memberName,
-                        "user_id" to member.apiUserId
+                        "user_name" to user.name,
+                        "user_id" to user.apiUserId
                     )
                 )
             }
         }
 
-        val addButtons = listOf(
-            binding.btnAddFriend1 to memberData[0],
-            binding.btnAddFriend2 to memberData[1],
-            binding.btnAddFriend3 to memberData[2],
-            binding.btnAddFriend4 to memberData[3]
-        )
+        val btnAdd = MaterialButton(requireContext()).apply {
+            isAllCaps = false
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+            iconPadding = dp(5)
+            iconSize = dp(15)
+            iconTint = ColorStateList.valueOf(Color.WHITE)
+            cornerRadius = dp(12)
+            insetTop = 0
+            insetBottom = 0
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) }
+        }
 
-        for ((btnAdd, memberName) in addButtons) {
-            btnAdd.setOnClickListener {
-                when {
-                    CineConnectStateManager.isFriend(memberName) -> {
-                        // Đã là bạn bè -> Mở cuộc trò chuyện
-                        findNavController().navigate(
-                            R.id.chatFragment,
-                            bundleOf("friend_name" to memberName)
+        when (user.status) {
+            CineConnectStateManager.ConnectionStatus.FRIEND -> {
+                btnAdd.text = "Nhắn tin"
+                btnAdd.setIconResource(R.drawable.ic_auth_mail_filled)
+                btnAdd.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#10B981"))
+                btnAdd.isEnabled = true
+                btnAdd.alpha = 1f
+            }
+            CineConnectStateManager.ConnectionStatus.REQUEST_RECEIVED -> {
+                btnAdd.text = "Chấp nhận"
+                btnAdd.icon = null
+                btnAdd.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#0284C7"))
+                btnAdd.isEnabled = true
+                btnAdd.alpha = 1f
+            }
+            CineConnectStateManager.ConnectionStatus.REQUEST_SENT -> {
+                btnAdd.text = "Đã gửi lời mời"
+                btnAdd.icon = null
+                btnAdd.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#94A3B8"))
+                btnAdd.isEnabled = false
+                btnAdd.alpha = 0.9f
+            }
+            CineConnectStateManager.ConnectionStatus.NOT_CONNECTED -> {
+                btnAdd.text = "Kết bạn"
+                btnAdd.setIconResource(R.drawable.ic_home_people)
+                btnAdd.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
+                btnAdd.isEnabled = true
+                btnAdd.alpha = 1f
+            }
+        }
+
+        btnAdd.setOnClickListener {
+            when (user.status) {
+                CineConnectStateManager.ConnectionStatus.FRIEND -> {
+                    findNavController().navigate(
+                        R.id.chatFragment,
+                        bundleOf(
+                            "friend_name" to user.name,
+                            "user_id" to user.apiUserId
                         )
-                    }
-                    CineConnectStateManager.isRequestReceived(memberName) -> {
-                        // Có lời mời từ đối phương -> Chấp nhận lời mời
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            val ctx = context ?: return@launch
-                            CineConnectStateManager.acceptFriendRequestSync(ctx, memberName)
-                            if (isAdded && _binding != null) {
-                                refreshAllMemberCards()
-                                showCineMessage("Đã chấp nhận lời mời kết bạn từ $memberName")
-                            }
+                    )
+                }
+                CineConnectStateManager.ConnectionStatus.REQUEST_RECEIVED -> {
+                    btnAdd.isEnabled = false
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val ctx = context ?: return@launch
+                        val ok = CineConnectStateManager.acceptFriendRequestSync(ctx, user.name)
+                        if (isAdded && _binding != null) {
+                            renderMemberList()
+                            showCineMessage(
+                                if (ok) "Đã chấp nhận lời mời kết bạn từ ${user.name}"
+                                else "Không thể chấp nhận lời mời lúc này."
+                            )
                         }
                     }
-                    CineConnectStateManager.isRequestSent(memberName) -> {
-                        // Đã gửi lời mời -> Không cho gửi lặp lại
-                        showCineMessage("Bạn đã gửi lời mời kết bạn tới $memberName")
-                    }
-                    else -> {
-                        // Chưa kết bạn -> Gửi lời mời và khóa nút ngay để tránh gửi lặp
-                        btnAdd.isEnabled = false
-                        viewLifecycleOwner.lifecycleScope.launch {
-                            val ctx = context ?: return@launch
-                            CineConnectStateManager.sendFriendRequestSync(ctx, memberName)
-                            if (isAdded && _binding != null) {
-                                refreshAllMemberCards()
-                                showCineMessage("Đã gửi lời mời kết bạn tới $memberName")
-                            }
+                }
+                CineConnectStateManager.ConnectionStatus.REQUEST_SENT -> {
+                    showCineMessage("Bạn đã gửi lời mời kết bạn tới ${user.name}")
+                }
+                CineConnectStateManager.ConnectionStatus.NOT_CONNECTED -> {
+                    btnAdd.isEnabled = false
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val ctx = context ?: return@launch
+                        val ok = CineConnectStateManager.sendFriendRequestSync(ctx, user.name)
+                        if (isAdded && _binding != null) {
+                            renderMemberList()
+                            showCineMessage(
+                                if (ok) "Đã gửi lời mời kết bạn tới ${user.name}"
+                                else "Không thể gửi lời mời kết bạn lúc này."
+                            )
                         }
                     }
                 }
             }
         }
+
+        btnRow.addView(btnProfile)
+        btnRow.addView(btnAdd)
+        content.addView(btnRow)
+        card.addView(content)
+        return card
     }
 
     override fun onDestroyView() {

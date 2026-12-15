@@ -170,6 +170,7 @@
                                 android:backgroundTint="#34D399" />
 
                             <TextView
+                                android:id="@+id/tvHeroCountdown"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
@@ -181,6 +182,7 @@
 
                         <!-- Badge Định dạng IMAX (Phải) -->
                         <TextView
+                            android:id="@+id/tvHeroFormatBadge"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_gravity="top|end"
@@ -211,6 +213,7 @@
 
                             <!-- Tag T16 -->
                             <TextView
+                                android:id="@+id/tvHeroAgeRating"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_rounded_icon"
@@ -224,6 +227,7 @@
 
                             <!-- Thể loại & Thời lượng -->
                             <TextView
+                                android:id="@+id/tvHeroMovieMeta"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
@@ -427,6 +431,15 @@
 
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- Danh sách các vé sắp xem khác (ẩn khi chỉ có 1 vé) -->
+            <LinearLayout
+                android:id="@+id/layoutExtraUpcomingTickets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
 
             <!-- 5. Tiêu đề mục Vé xem gần đây -->
             <LinearLayout

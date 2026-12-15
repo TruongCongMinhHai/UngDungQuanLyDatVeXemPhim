@@ -148,7 +148,7 @@ class CineMatchResultFragment : Fragment() {
         }
 
         binding.btnTopDetail.setOnClickListener { openDetail(movie) }
-        binding.btnTopBook.setOnClickListener { findNavController().navigate(R.id.showtimeFragment) }
+        binding.btnTopBook.setOnClickListener { openShowtime(movie) }
         binding.btnTopVote.setOnClickListener { findNavController().navigate(R.id.createRoomFragment) }
     }
 
@@ -157,8 +157,17 @@ class CineMatchResultFragment : Fragment() {
         binding.rvOthers.adapter = CineMatchResultAdapter(
             items = others,
             onDetailClick = { openDetail(it.movie) },
-            onBookClick = { findNavController().navigate(R.id.showtimeFragment) }
+            onBookClick = { openShowtime(it.movie) }
         )
+    }
+
+    private fun openShowtime(movie: MatchMovie) {
+        val args = Bundle().apply {
+            val movieId = apiMovieIds[movie.detailTitle] ?: 0
+            if (movieId > 0) putInt(MovieDetailFragment.ARG_MOVIE_ID, movieId)
+            putString(MovieDetailFragment.ARG_MOVIE_TITLE, movie.detailTitle)
+        }
+        findNavController().navigate(R.id.showtimeFragment, args)
     }
 
     private fun openDetail(movie: MatchMovie) {

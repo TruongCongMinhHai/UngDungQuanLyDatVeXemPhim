@@ -79,6 +79,7 @@ builder.Services.AddScoped<CineMatchService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddHostedService<BookingExpirationHostedService>();
 builder.Services.AddScoped<CineConnectService>();
+builder.Services.AddScoped<NotificationService>();
 
 var app = builder.Build();
 

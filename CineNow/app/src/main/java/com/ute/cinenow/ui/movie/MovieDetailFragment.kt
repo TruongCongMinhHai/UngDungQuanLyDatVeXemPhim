@@ -33,6 +33,7 @@ class MovieDetailFragment : Fragment() {
 
     private val catalogApi by lazy { ApiClient.service<CatalogApiService>(requireContext()) }
 
+    private var currentMovieId: Int = 0
     private lateinit var movie: MovieDetail
     private val castAdapter = CastAdapter()
     private val reviewAdapter = ReviewAdapter()
@@ -50,6 +51,7 @@ class MovieDetailFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val movieId = arguments?.getInt(ARG_MOVIE_ID, 0) ?: 0
+        currentMovieId = movieId
         val movieTitle = arguments?.getString(ARG_MOVIE_TITLE)
 
         movie = MovieDetailSamples.find(movieTitle)
@@ -86,6 +88,7 @@ class MovieDetailFragment : Fragment() {
 
                 val dto = response.body()?.data
                 if (response.isSuccessful && response.body()?.success == true && dto != null) {
+                    currentMovieId = dto.maPhim
                     movie = mapDtoToMovieDetail(dto)
                     bindMovie()
                 }
@@ -172,7 +175,13 @@ class MovieDetailFragment : Fragment() {
     }
 
     private fun setupActions() = with(binding) {
-        btnBook.setOnClickListener { findNavController().navigate(R.id.showtimeFragment) }
+        btnBook.setOnClickListener {
+            val args = Bundle().apply {
+                if (currentMovieId > 0) putInt(ARG_MOVIE_ID, currentMovieId)
+                putString(ARG_MOVIE_TITLE, movie.title)
+            }
+            findNavController().navigate(R.id.showtimeFragment, args)
+        }
 
         btnPlay.setOnClickListener {
             showCineMessage("Trailer sắp ra mắt", subtitle = movie.title)

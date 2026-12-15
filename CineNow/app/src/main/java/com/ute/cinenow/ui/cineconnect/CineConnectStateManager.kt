@@ -54,6 +54,8 @@ object CineConnectStateManager {
     var isSyncedWithApi: Boolean = false
         private set
 
+    private var lastSyncedUserId: Int = -1
+
     private val defaultAvatars = listOf(
         R.drawable.avatar_minh_quan,
         R.drawable.avatar_thao_vy,
@@ -73,6 +75,8 @@ object CineConnectStateManager {
     fun resetDefaultData() {
         allUsers.clear()
         chatHistories.clear()
+        isSyncedWithApi = false
+        lastSyncedUserId = -1
 
         val list = listOf(
             CineUser(
@@ -319,24 +323,26 @@ object CineConnectStateManager {
     }
 
     fun getUser(name: String): CineUser {
-        return allUsers[name] ?: CineUser(
-            id = "user_default_${name.hashCode()}",
-            name = name,
-            handle = name.lowercase().replace(" ", "_"),
-            age = 22,
-            avatarRes = R.drawable.ic_person,
-            favoriteCinema = "",
-            watchedTickets = 0,
-            genres = emptyList(),
-            matchPercent = 0,
-            genreScore = 0,
-            formatScore = 0,
-            timeScore = 0,
-            status = ConnectionStatus.NOT_CONNECTED,
-            bio = "",
-            favoriteMovies = emptyList(),
-            shareFreeSchedule = false
-        )
+        return allUsers[name]
+            ?: allUsers.values.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: CineUser(
+                id = "user_default_${name.hashCode()}",
+                name = name,
+                handle = name.lowercase().replace(" ", "_"),
+                age = 0,
+                avatarRes = R.drawable.ic_person,
+                favoriteCinema = "",
+                watchedTickets = 0,
+                genres = emptyList(),
+                matchPercent = 0,
+                genreScore = 0,
+                formatScore = 0,
+                timeScore = 0,
+                status = ConnectionStatus.NOT_CONNECTED,
+                bio = "",
+                favoriteMovies = emptyList(),
+                shareFreeSchedule = false
+            )
     }
 
     fun getAllUsers(): List<CineUser> = allUsers.values.toList()
@@ -385,12 +391,24 @@ object CineConnectStateManager {
     }
 
     // ========================================================================
-    // Tích hợp Retrofit API thật (tự động fallback về dữ liệu cục bộ nếu chưa đăng nhập/offline)
+    // Tích hợp Retrofit API thật (loại bỏ hoàn toàn dữ liệu giả khi đồng bộ thành công)
     // ========================================================================
 
     suspend fun syncFromApi(context: Context): Boolean {
         val tokenManager = TokenManager(context)
-        if (!tokenManager.isLoggedIn()) return false
+        if (!tokenManager.isLoggedIn()) {
+            if (isSyncedWithApi || lastSyncedUserId != -1) {
+                resetDefaultData()
+            }
+            return false
+        }
+
+        val currentUserId = tokenManager.getUserId()
+        if (lastSyncedUserId != -1 && lastSyncedUserId != currentUserId) {
+            allUsers.clear()
+            chatHistories.clear()
+            isSyncedWithApi = false
+        }
 
         return try {
             val api = ApiClient.service<CineConnectApiService>(context)
@@ -398,6 +416,7 @@ object CineConnectStateManager {
             val items = resp.body()?.data
             if (!resp.isSuccessful || items == null) return false
 
+            allUsers.clear()
             for (dto in items) {
                 val mappedStatus = when (dto.connectionStatus.uppercase()) {
                     "FRIEND" -> ConnectionStatus.FRIEND
@@ -422,7 +441,7 @@ object CineConnectStateManager {
                     status = mappedStatus,
                     bio = dto.tieuSu?.trim().orEmpty(),
                     isOnline = true,
-                    onlineStatusText = "Đồng bộ API",
+                    onlineStatusText = "Đang hoạt động",
                     favoriteMovies = dto.phimMuonXem,
                     shareFreeSchedule = false,
                     apiUserId = dto.maNguoiDung,
@@ -430,6 +449,7 @@ object CineConnectStateManager {
                 )
                 allUsers[user.name] = user
             }
+            lastSyncedUserId = currentUserId
             isSyncedWithApi = true
             true
         } catch (_: Exception) {
@@ -438,7 +458,7 @@ object CineConnectStateManager {
     }
 
     suspend fun syncConversationFromApi(context: Context, userName: String): Boolean {
-        val user = allUsers[userName] ?: return false
+        val user = getUserByIdOrName(0, userName) ?: return false
         if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return false
 
         return try {
@@ -463,67 +483,107 @@ object CineConnectStateManager {
                 )
             }.toMutableList()
 
-            chatHistories[userName] = mapped
+            chatHistories[user.name] = mapped
             true
         } catch (_: Exception) {
             false
         }
     }
 
-    suspend fun sendFriendRequestSync(context: Context, userName: String) {
-        sendFriendRequest(userName)
-        val user = allUsers[userName] ?: return
-        if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return
-        try {
+    suspend fun sendFriendRequestSync(context: Context, userName: String): Boolean {
+        val user = getUserByIdOrName(0, userName) ?: return false
+        if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) {
+            sendFriendRequest(user.name)
+            return true
+        }
+        return try {
             val api = ApiClient.service<CineConnectApiService>(context)
             val resp = api.sendFriendRequest(SendFriendRequestBody(user.apiUserId))
-            resp.body()?.data?.let { user.connectionId = it.maKetNoi }
+            if (resp.isSuccessful) {
+                user.status = ConnectionStatus.REQUEST_SENT
+                resp.body()?.data?.let { user.connectionId = it.maKetNoi }
+                allUsers[user.name] = user
+                true
+            } else {
+                syncFromApi(context)
+                false
+            }
         } catch (_: Exception) {
-            // giữ trạng thái cục bộ
+            false
         }
     }
 
-    suspend fun cancelFriendRequestSync(context: Context, userName: String) {
-        cancelFriendRequest(userName)
-        val user = allUsers[userName] ?: return
-        if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return
-        try {
+    suspend fun cancelFriendRequestSync(context: Context, userName: String): Boolean {
+        val user = getUserByIdOrName(0, userName) ?: return false
+        if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) {
+            cancelFriendRequest(user.name)
+            return true
+        }
+        return try {
             val api = ApiClient.service<CineConnectApiService>(context)
-            api.removeConnection(user.apiUserId)
-            user.connectionId = null
+            val resp = api.removeConnection(user.apiUserId)
+            if (resp.isSuccessful) {
+                user.status = ConnectionStatus.NOT_CONNECTED
+                user.connectionId = null
+                allUsers[user.name] = user
+                true
+            } else {
+                syncFromApi(context)
+                false
+            }
         } catch (_: Exception) {
-            // giữ trạng thái cục bộ
+            false
         }
     }
 
-    suspend fun acceptFriendRequestSync(context: Context, userName: String) {
-        acceptFriendRequest(userName)
-        val user = allUsers[userName] ?: return
-        val connId = user.connectionId ?: return
-        if (!TokenManager(context).isLoggedIn()) return
-        try {
+    suspend fun acceptFriendRequestSync(context: Context, userName: String): Boolean {
+        val user = getUserByIdOrName(0, userName) ?: return false
+        val connId = user.connectionId
+        if (user.apiUserId <= 0 || connId == null || !TokenManager(context).isLoggedIn()) {
+            acceptFriendRequest(user.name)
+            return true
+        }
+        return try {
             val api = ApiClient.service<CineConnectApiService>(context)
-            api.acceptFriendRequest(connId)
+            val resp = api.acceptFriendRequest(connId)
+            if (resp.isSuccessful) {
+                user.status = ConnectionStatus.FRIEND
+                allUsers[user.name] = user
+                true
+            } else {
+                syncFromApi(context)
+                false
+            }
         } catch (_: Exception) {
-            // giữ trạng thái cục bộ
+            false
         }
     }
 
-    suspend fun declineFriendRequestSync(context: Context, userName: String) {
-        declineFriendRequest(userName)
-        val user = allUsers[userName] ?: return
-        val connId = user.connectionId ?: return
-        if (!TokenManager(context).isLoggedIn()) return
-        try {
+    suspend fun declineFriendRequestSync(context: Context, userName: String): Boolean {
+        val user = getUserByIdOrName(0, userName) ?: return false
+        val connId = user.connectionId
+        if (user.apiUserId <= 0 || connId == null || !TokenManager(context).isLoggedIn()) {
+            declineFriendRequest(user.name)
+            return true
+        }
+        return try {
             val api = ApiClient.service<CineConnectApiService>(context)
-            api.rejectFriendRequest(connId)
+            val resp = api.rejectFriendRequest(connId)
+            if (resp.isSuccessful) {
+                user.status = ConnectionStatus.NOT_CONNECTED
+                allUsers[user.name] = user
+                true
+            } else {
+                syncFromApi(context)
+                false
+            }
         } catch (_: Exception) {
-            // giữ trạng thái cục bộ
+            false
         }
     }
 
     suspend fun sendTextMessageSync(context: Context, userName: String, content: String): Boolean {
-        val user = allUsers[userName] ?: return false
+        val user = getUserByIdOrName(0, userName) ?: return false
         if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return false
         return try {
             val api = ApiClient.service<CineConnectApiService>(context)
@@ -541,7 +601,7 @@ object CineConnectStateManager {
         noiDung: String,
         thoiGianMoiChieu: String? = null
     ): Boolean {
-        val user = allUsers[userName] ?: return false
+        val user = getUserByIdOrName(0, userName) ?: return false
         if (user.apiUserId <= 0 || !TokenManager(context).isLoggedIn()) return false
         return try {
             val api = ApiClient.service<CineConnectApiService>(context)

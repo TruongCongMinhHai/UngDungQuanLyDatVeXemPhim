@@ -10,6 +10,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentBookingSuccessBinding
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
@@ -51,7 +52,9 @@ class BookingSuccessFragment : Fragment() {
             ?: "F5, F6"
         val seatCount = BookingDraft.selectedSeatCodes.size.coerceAtLeast(1)
 
-        binding.imgSuccessPoster.setImageResource(movie.posterRes)
+        val resolvedPoster = resolveHomePosterRes(movieTitle)
+            .takeIf { it != R.drawable.bg_poster_placeholder } ?: movie.posterRes
+        binding.imgSuccessPoster.setImageResource(resolvedPoster)
         binding.imgQrCode.setImageResource(R.drawable.ma_qr)
         binding.tvSuccessAgeRating.text = movie.ageRating
         binding.tvSuccessFormat.text = "${BookingDraft.format.uppercase(Locale.ROOT)} • ${BookingDraft.language.uppercase(Locale.ROOT)}"
@@ -97,7 +100,8 @@ class BookingSuccessFragment : Fragment() {
                         MovieDetailFragment.ARG_MOVIE_TITLE to movieTitle,
                         "ticket_key" to resolveTicketKeyForChinh(),
                         "booking_code" to bookingCode,
-                        "booking_id" to BookingDraft.bookingId
+                        "booking_id" to BookingDraft.bookingId,
+                        "order_id" to BookingDraft.bookingId
                     )
                 )
             } catch (_: Exception) {

@@ -18,10 +18,14 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.button.MaterialButton
-import kotlinx.coroutines.launch
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentChatBinding
+import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,9 +35,16 @@ class ChatFragment : Fragment() {
     private var _binding: FragmentChatBinding? = null
     private val binding get() = _binding!!
 
-    private var friendName: String = "Thảo Vy"
+    private var friendUserId: Int = 0
+    private var friendName: String = ""
     private var initialStaticChildCount: Int = 0
     private val dynamicMessageViews = mutableListOf<View>()
+    private var lastRenderedCount: Int = -1
+    private var pollingJob: Job? = null
+
+    private var headerNameTv: TextView? = null
+    private var headerStatusTv: TextView? = null
+    private var matchBannerTv: TextView? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,43 +58,106 @@ class ChatFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        friendUserId = arguments?.getInt("user_id", 0) ?: 0
         val passedFriend = arguments?.getString("friend_name") ?: arguments?.getString("user_name")
-        if (!passedFriend.isNullOrBlank()) {
-            friendName = passedFriend
-        }
+        friendName = passedFriend?.takeIf { it.isNotBlank() }
+            ?: CineConnectStateManager.getUserByIdOrName(friendUserId, null)?.name
+            ?: CineConnectStateManager.getFriends().firstOrNull()?.name
+            ?: "Bạn bè"
 
         binding.header.title = "Trò chuyện"
         initialStaticChildCount = binding.layoutChatMessages.childCount
+        cacheStaticHeaderViews()
         loadFriendProfile()
         setupHeader()
         setupTopInviteAndSuggestions()
         setupInviteCardActions()
         setupMessageSending()
-        renderChatHistory()
-        syncLiveConversation()
+        renderChatHistory(forceScroll = true)
     }
 
     override fun onResume() {
         super.onResume()
-        renderChatHistory()
-        syncLiveConversation()
+        renderChatHistory(forceScroll = false)
+        syncLiveConversation(scrollIfNew = true)
+        startPolling()
     }
 
-    private fun syncLiveConversation() {
-        val ctx = context ?: return
-        viewLifecycleOwner.lifecycleScope.launch {
-            if (CineConnectStateManager.syncConversationFromApi(ctx, friendName) && isAdded && _binding != null) {
-                renderLiveApiMessages(CineConnectStateManager.getMessages(friendName))
+    override fun onPause() {
+        super.onPause()
+        stopPolling()
+    }
+
+    private fun startPolling() {
+        stopPolling()
+        pollingJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                delay(5000)
+                val ctx = context ?: break
+                if (!isAdded || _binding == null) break
+                if (CineConnectStateManager.syncConversationFromApi(ctx, friendName) && isAdded && _binding != null) {
+                    val msgs = CineConnectStateManager.getMessages(friendName)
+                    val shouldScroll = msgs.size > lastRenderedCount
+                    renderLiveApiMessages(msgs, shouldScroll)
+                }
             }
         }
     }
 
-    private fun renderLiveApiMessages(messages: List<CineConnectStateManager.ChatMessage>) {
+    private fun stopPolling() {
+        pollingJob?.cancel()
+        pollingJob = null
+    }
+
+    private fun cacheStaticHeaderViews() {
+        headerNameTv = findTextViewByText(binding.topUserBar, "Thảo Vy")
+        headerStatusTv = findTextViewByText(binding.topUserBar, "Đang hoạt động")
+
+        val matchBanner = binding.layoutChatMessages.getChildAt(0)
+        if (matchBanner is ViewGroup) {
+            for (i in 0 until matchBanner.childCount) {
+                val child = matchBanner.getChildAt(i)
+                if (child is TextView && child.text.contains("Điểm tương thích")) {
+                    matchBannerTv = child
+                    break
+                }
+            }
+        }
+    }
+
+    private fun syncLiveConversation(scrollIfNew: Boolean = true) {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            var user = CineConnectStateManager.getUserByIdOrName(friendUserId, friendName)
+            if (user == null || user.apiUserId <= 0) {
+                CineConnectStateManager.syncFromApi(ctx)
+                user = CineConnectStateManager.getUserByIdOrName(friendUserId, friendName)
+            }
+            if (user != null) {
+                friendName = user.name
+                if (user.apiUserId > 0) friendUserId = user.apiUserId
+                if (isAdded && _binding != null) {
+                    loadFriendProfile()
+                }
+            }
+            if (CineConnectStateManager.syncConversationFromApi(ctx, friendName) && isAdded && _binding != null) {
+                val msgs = CineConnectStateManager.getMessages(friendName)
+                val shouldScroll = scrollIfNew || msgs.size > lastRenderedCount
+                renderLiveApiMessages(msgs, shouldScroll)
+            }
+        }
+    }
+
+    private fun renderLiveApiMessages(
+        messages: List<CineConnectStateManager.ChatMessage>,
+        scrollToBottom: Boolean
+    ) {
         for (i in 1 until initialStaticChildCount) {
             binding.layoutChatMessages.getChildAt(i)?.visibility = View.GONE
         }
         dynamicMessageViews.forEach { binding.layoutChatMessages.removeView(it) }
         dynamicMessageViews.clear()
+        lastRenderedCount = messages.size
 
         if (messages.isEmpty()) {
             val emptyTv = TextView(requireContext()).apply {
@@ -110,9 +184,11 @@ class ChatFragment : Fragment() {
             binding.layoutChatMessages.addView(view)
         }
 
-        binding.scrollChatMessages.post {
-            if (_binding != null) {
-                binding.scrollChatMessages.fullScroll(View.FOCUS_DOWN)
+        if (scrollToBottom) {
+            binding.scrollChatMessages.post {
+                if (_binding != null) {
+                    binding.scrollChatMessages.fullScroll(View.FOCUS_DOWN)
+                }
             }
         }
     }
@@ -164,9 +240,7 @@ class ChatFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = (14 * density).toInt()
-            }
+            ).apply { topMargin = (14 * density).toInt() }
         }
 
         val box = LinearLayout(requireContext()).apply {
@@ -224,7 +298,6 @@ class ChatFragment : Fragment() {
         box.addView(body)
         box.addView(statusText)
 
-        // Chỉ cho phép chuyển sang đặt vé sau khi lời mời đã được chấp nhận
         val btnProceedBooking = MaterialButton(requireContext()).apply {
             text = "Chọn suất & đặt vé"
             isAllCaps = false
@@ -238,8 +311,8 @@ class ChatFragment : Fragment() {
             visibility = if (msg.inviteStatus == "DA_CHAP_NHAN") View.VISIBLE else View.GONE
             setOnClickListener {
                 val args = bundleOf(
-                    "arg_movie_title" to (msg.movieTitle ?: "Hành Tinh Cát: Phần 2"),
-                    "arg_movie_id" to (msg.movieId ?: 0)
+                    MovieDetailFragment.ARG_MOVIE_TITLE to (msg.movieTitle ?: "Hành Tinh Cát: Phần 2"),
+                    MovieDetailFragment.ARG_MOVIE_ID to (msg.movieId ?: 0)
                 )
                 findNavController().navigate(R.id.showtimeFragment, args)
             }
@@ -274,6 +347,8 @@ class ChatFragment : Fragment() {
             }
 
             btnAccept.setOnClickListener {
+                btnAccept.isEnabled = false
+                btnDecline.isEnabled = false
                 viewLifecycleOwner.lifecycleScope.launch {
                     val ok = if (msg.apiMessageId > 0L) {
                         context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, true) } ?: false
@@ -287,6 +362,10 @@ class ChatFragment : Fragment() {
                         row.visibility = View.GONE
                         btnProceedBooking.visibility = View.VISIBLE
                         showCineMessage("Đã chấp nhận lời mời xem phim", subtitle = msg.movieTitle)
+                    } else if (isAdded && _binding != null) {
+                        btnAccept.isEnabled = true
+                        btnDecline.isEnabled = true
+                        showCineMessage("Không thể phản hồi lời mời lúc này.")
                     }
                 }
             }
@@ -295,6 +374,8 @@ class ChatFragment : Fragment() {
                     .setTitle("Từ chối lời mời")
                     .setMessage("Bạn có chắc chắn muốn từ chối lời mời xem phim ${msg.movieTitle ?: ""} từ $friendName?")
                     .setPositiveButton("Từ chối") { _, _ ->
+                        btnAccept.isEnabled = false
+                        btnDecline.isEnabled = false
                         viewLifecycleOwner.lifecycleScope.launch {
                             val ok = if (msg.apiMessageId > 0L) {
                                 context?.let { CineConnectStateManager.respondMovieInviteSync(it, msg.apiMessageId, false) } ?: false
@@ -308,6 +389,10 @@ class ChatFragment : Fragment() {
                                 row.visibility = View.GONE
                                 btnProceedBooking.visibility = View.GONE
                                 showCineMessage("Đã từ chối lời mời xem phim")
+                            } else if (isAdded && _binding != null) {
+                                btnAccept.isEnabled = true
+                                btnDecline.isEnabled = true
+                                showCineMessage("Không thể phản hồi lời mời lúc này.")
                             }
                         }
                     }
@@ -325,43 +410,28 @@ class ChatFragment : Fragment() {
     }
 
     private fun loadFriendProfile() {
-        val user = CineConnectStateManager.getUser(friendName)
-        // Đồng bộ avatar, tên, trạng thái, % khớp gu theo đúng friendName
+        val user = CineConnectStateManager.getUserByIdOrName(friendUserId, friendName)
+            ?: CineConnectStateManager.getUser(friendName)
         binding.ivChatUserAvatar.setImageResource(user.avatarRes)
         binding.ivChatUserAvatar.imageTintList = null
         binding.ivChatUserAvatar.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        binding.topUserBar.findViewById<TextView>(R.id.header)?.text = "Trò chuyện"
 
-        // Quét các text view trong topUserBar
-        findTextViewByText(binding.topUserBar, "Thảo Vy")?.text = user.name
-        findTextViewByText(binding.topUserBar, "Đang hoạt động")?.text =
+        headerNameTv?.text = user.name
+        headerStatusTv?.text = if (user.matchPercent > 0) {
             "${user.onlineStatusText} • ${user.matchPercent}% khớp gu"
-
-        // Cập nhật avatar trong các tin nhắn nhận
-        fun updateBubblesAvatar(view: View) {
-            if (view is android.widget.ImageView && view.contentDescription == "Thảo Vy") {
-                view.setImageResource(user.avatarRes)
-                view.imageTintList = null
-                view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            } else if (view is ViewGroup) {
-                for (i in 0 until view.childCount) {
-                    updateBubblesAvatar(view.getChildAt(i))
-                }
-            }
+        } else {
+            user.onlineStatusText
         }
-        updateBubblesAvatar(binding.layoutChatMessages)
 
-        // Điểm tương thích gu phim banner
-        val matchBanner = binding.layoutChatMessages.getChildAt(0)
-        if (matchBanner is ViewGroup) {
-            for (i in 0 until matchBanner.childCount) {
-                val child = matchBanner.getChildAt(i)
-                if (child is TextView && child.text.contains("Điểm tương thích")) {
-                    child.text = "Điểm tương thích gu phim: ${user.matchPercent}% (${user.genres.joinToString(", ")})"
-                    break
-                }
-            }
+        val bannerText = when {
+            user.matchPercent > 0 && user.genres.isNotEmpty() ->
+                "Điểm tương thích gu phim: ${user.matchPercent}% (${user.genres.joinToString(", ")})"
+            user.matchPercent > 0 ->
+                "Điểm tương thích gu phim: ${user.matchPercent}%"
+            else ->
+                "Kết nối bạn xem phim CineConnect"
         }
+        matchBannerTv?.text = bannerText
     }
 
     private fun findTextViewByText(parent: ViewGroup, partial: String): TextView? {
@@ -390,7 +460,10 @@ class ChatFragment : Fragment() {
         binding.btnTopInviteMovie.setOnClickListener {
             findNavController().navigate(
                 R.id.inviteMovieFragment,
-                bundleOf("friend_name" to friendName)
+                bundleOf(
+                    "friend_name" to friendName,
+                    "user_id" to friendUserId
+                )
             )
         }
 
@@ -403,13 +476,22 @@ class ChatFragment : Fragment() {
         }
 
         binding.btnAddMedia.setOnClickListener {
-            showCineMessage("Đính kèm lịch chiếu", subtitle = "Đang mở danh sách suất chiếu của bạn")
+            findNavController().navigate(
+                R.id.inviteMovieFragment,
+                bundleOf(
+                    "friend_name" to friendName,
+                    "user_id" to friendUserId
+                )
+            )
         }
 
         binding.btnMovieShortcut.setOnClickListener {
             findNavController().navigate(
                 R.id.inviteMovieFragment,
-                bundleOf("friend_name" to friendName)
+                bundleOf(
+                    "friend_name" to friendName,
+                    "user_id" to friendUserId
+                )
             )
         }
     }
@@ -421,29 +503,18 @@ class ChatFragment : Fragment() {
             binding.btnDeclineInvite.visibility = View.GONE
             showCineMessage(
                 message = "Đã đồng ý xem Hành Tinh Cát 2 cùng $friendName",
-                subtitle = "Suất chiếu đã được đồng bộ vào lịch rảnh!",
                 actionLabel = "ĐẶT VÉ NGAY",
-                onAction = {
-                    findNavController().navigate(R.id.showtimeFragment)
-                }
+                onAction = { findNavController().navigate(R.id.showtimeFragment) }
             )
         }
 
-        // Lỗi 14: Hiện hộp xác nhận ngắn trước khi từ chối
         binding.btnDeclineInvite.setOnClickListener {
             AlertDialog.Builder(requireContext())
                 .setTitle("Từ chối lời mời")
                 .setMessage("Bạn có chắc chắn muốn từ chối lời mời xem phim từ $friendName?")
                 .setPositiveButton("Từ chối") { _, _ ->
                     binding.cardMovieInviteInChat.visibility = View.GONE
-                    showCineMessage(
-                        message = "Đã từ chối lời mời xem phim từ $friendName",
-                        actionLabel = "HOÀN TÁC",
-                        onAction = {
-                            binding.cardMovieInviteInChat.visibility = View.VISIBLE
-                            showCineMessage("Đã khôi phục lời mời xem phim từ $friendName")
-                        }
-                    )
+                    showCineMessage("Đã từ chối lời mời xem phim từ $friendName")
                 }
                 .setNegativeButton("Hủy", null)
                 .show()
@@ -459,39 +530,41 @@ class ChatFragment : Fragment() {
             }
 
             val currentTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            val msg = CineConnectStateManager.ChatMessage(
-                senderName = "Tôi",
-                message = content,
-                time = currentTime,
-                isMe = true
-            )
-            CineConnectStateManager.addMessage(friendName, msg)
-            viewLifecycleOwner.lifecycleScope.launch {
-                context?.let { ctx ->
-                    CineConnectStateManager.sendTextMessageSync(ctx, friendName, content)
-                }
-            }
-
-            appendSentMessage(content, currentTime)
             binding.etMessageInput.setText("")
-            binding.scrollChatMessages.post {
-                binding.scrollChatMessages.fullScroll(View.FOCUS_DOWN)
+
+            viewLifecycleOwner.lifecycleScope.launch {
+                val ctx = context ?: return@launch
+                val user = CineConnectStateManager.getUserByIdOrName(friendUserId, friendName)
+                if (user != null && user.apiUserId > 0) {
+                    val ok = CineConnectStateManager.sendTextMessageSync(ctx, user.name, content)
+                    if (!isAdded || _binding == null) return@launch
+                    if (ok) {
+                        syncLiveConversation(scrollIfNew = true)
+                    } else {
+                        showCineMessage("Không thể gửi tin nhắn. Kiểm tra kết nối hoặc trạng thái bạn bè.")
+                    }
+                } else {
+                    val msg = CineConnectStateManager.ChatMessage(
+                        senderName = "Tôi",
+                        message = content,
+                        time = currentTime,
+                        isMe = true
+                    )
+                    CineConnectStateManager.addMessage(friendName, msg)
+                    renderLiveApiMessages(CineConnectStateManager.getMessages(friendName), scrollToBottom = true)
+                }
             }
         }
     }
 
-    private fun renderChatHistory() {
+    private fun renderChatHistory(forceScroll: Boolean) {
         val messages = CineConnectStateManager.getMessages(friendName)
-        renderLiveApiMessages(messages)
+        renderLiveApiMessages(messages, scrollToBottom = forceScroll)
     }
 
-    private fun appendSentMessage(text: String, time: String) {
-        val bubble = buildSentBubbleView(text, time)
-        dynamicMessageViews.add(bubble)
-        binding.layoutChatMessages.addView(bubble)
-    }
     override fun onDestroyView() {
         super.onDestroyView()
+        stopPolling()
         _binding = null
     }
 }

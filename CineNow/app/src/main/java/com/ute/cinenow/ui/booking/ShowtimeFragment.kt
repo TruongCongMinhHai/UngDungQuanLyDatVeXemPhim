@@ -23,7 +23,9 @@ import com.ute.cinenow.databinding.ItemShowtimeGroupBinding
 import com.ute.cinenow.databinding.ItemShowtimeSlotBinding
 import com.ute.cinenow.network.ApiClient
 import com.ute.cinenow.network.CatalogApiService
+import com.ute.cinenow.network.MovieDetailDto
 import com.ute.cinenow.network.ShowtimeDto
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
@@ -37,6 +39,7 @@ class ShowtimeFragment : Fragment() {
     private val binding get() = _binding!!
 
     private var selectedMovieTitle: String = "Hành Tinh Cát 2"
+    private var selectedMovieId: Int = 0
 
     // --- Ngày chiếu ---
     private val dayLabels = listOf(
@@ -94,10 +97,50 @@ class ShowtimeFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val passedTitle = arguments?.getString(MovieDetailFragment.ARG_MOVIE_TITLE)
-        val movie = MovieDetailSamples.find(passedTitle)
-        selectedMovieTitle = movie.title
+        selectedMovieId = arguments?.getInt(MovieDetailFragment.ARG_MOVIE_ID, 0) ?: 0
+        val passedAge = arguments?.getString("arg_movie_age").orEmpty()
+        val passedDuration = arguments?.getString("arg_movie_duration").orEmpty()
+        val passedFormat = arguments?.getString("arg_movie_format").orEmpty()
+        val passedGenre = arguments?.getString("arg_movie_genre").orEmpty()
+        val passedRating = arguments?.getString("arg_movie_rating").orEmpty()
+        val passedPosterRes = arguments?.getInt("arg_movie_poster_res", 0) ?: 0
 
-        bindMovieInfo(movie.posterRes)
+        val sample = MovieDetailSamples.find(passedTitle)
+        selectedMovieTitle = passedTitle?.takeIf { it.isNotBlank() } ?: sample.title
+
+        val resolvedPoster = when {
+            passedPosterRes != 0 -> passedPosterRes
+            !passedTitle.isNullOrBlank() -> {
+                val r = resolveHomePosterRes(selectedMovieTitle)
+                if (r != R.drawable.bg_poster_placeholder) r else sample.posterRes
+            }
+            else -> sample.posterRes
+        }
+
+        val initialAge = passedAge.ifBlank {
+            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.ageRating else "T13"
+        }
+        val initialDuration = passedDuration.ifBlank {
+            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) "${sample.durationMin} phút" else "Đang cập nhật"
+        }
+        val initialMeta = if (passedFormat.isNotBlank()) "$initialDuration • $passedFormat" else initialDuration
+        val initialGenre = passedGenre.ifBlank {
+            if (passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true)) sample.originalTitle else "Đang tải thể loại..."
+        }
+        val initialRating = when {
+            passedRating.isNotBlank() -> if (passedRating.contains("/")) passedRating else "$passedRating/10"
+            passedTitle.isNullOrBlank() || sample.title.equals(selectedMovieTitle, ignoreCase = true) -> "${sample.rating}/10"
+            else -> "--/10"
+        }
+
+        bindMovieInfo(
+            title = selectedMovieTitle,
+            posterRes = resolvedPoster,
+            ageRating = initialAge,
+            metaText = initialMeta,
+            genresText = initialGenre,
+            ratingText = initialRating
+        )
         setupHeaderBack()
         setupDays()
         setupAreaPicker()
@@ -105,6 +148,7 @@ class ShowtimeFragment : Fragment() {
         applyDefaultSelectionOnce()
         renderCinemas()
         setupContinueButton()
+        loadLiveMovieInfoFromApi()
         loadLiveShowtimesFromApi()
     }
 
@@ -119,7 +163,11 @@ class ShowtimeFragment : Fragment() {
                 val items = response.body()?.data.orEmpty()
                 if (!response.isSuccessful || items.isEmpty()) return@launch
 
-                val matched = filterShowtimesForMovie(items, selectedMovieTitle)
+                val matched = if (selectedMovieId > 0) {
+                    items.filter { it.maPhim == selectedMovieId }.ifEmpty { filterShowtimesForMovie(items, selectedMovieTitle) }
+                } else {
+                    filterShowtimesForMovie(items, selectedMovieTitle)
+                }
                 val targetList = if (matched.isNotEmpty()) matched else items
                 val mappedCinemas = mapApiShowtimesToCinemas(targetList)
                 if (mappedCinemas.isEmpty()) return@launch
@@ -150,13 +198,63 @@ class ShowtimeFragment : Fragment() {
         }
     }
 
+    private fun loadLiveMovieInfoFromApi() {
+        val ctx = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val catalogApi = ApiClient.service<CatalogApiService>(ctx)
+                var targetId = selectedMovieId
+                if (targetId <= 0 && selectedMovieTitle.isNotBlank()) {
+                    val searchResp = catalogApi.getMovies(search = selectedMovieTitle)
+                    val matched = searchResp.body()?.data?.firstOrNull {
+                        it.tenPhim.equals(selectedMovieTitle, ignoreCase = true)
+                    } ?: searchResp.body()?.data?.firstOrNull()
+                    targetId = matched?.maPhim ?: 0
+                }
+                if (targetId <= 0) return@launch
+
+                val response = catalogApi.getMovieById(targetId)
+                if (!isAdded || _binding == null) return@launch
+
+                val dto = response.body()?.data
+                if (response.isSuccessful && response.body()?.success == true && dto != null) {
+                    applyMovieDetailFromApi(dto)
+                }
+            } catch (_: Exception) {
+                // Giữ thông tin đã bind từ màn trước nếu API tạm thời không phản hồi
+            }
+        }
+    }
+
+    private fun applyMovieDetailFromApi(dto: MovieDetailDto) {
+        selectedMovieId = dto.maPhim
+        selectedMovieTitle = dto.tenPhim
+        val posterRes = resolveHomePosterRes(dto.tenPhim, dto.duongDanPoster)
+        val formats = dto.dinhDangs.joinToString(" / ").ifBlank { "2D" }
+        val meta = "${dto.thoiLuongPhut} phút • $formats"
+        val genres = dto.theLoais.joinToString(", ").ifBlank { "Đang cập nhật" }
+        val rating = String.format(Locale.US, "%.1f/10", dto.diemDanhGiaTB)
+
+        bindMovieInfo(
+            title = dto.tenPhim,
+            posterRes = posterRes,
+            ageRating = dto.phanLoaiTuoi,
+            metaText = meta,
+            genresText = genres,
+            ratingText = rating
+        )
+    }
+
     private fun filterShowtimesForMovie(items: List<ShowtimeDto>, movieTitle: String): List<ShowtimeDto> {
         val normalized = movieTitle.lowercase(Locale.ROOT)
         val keywords = when {
             normalized.contains("cát") || normalized.contains("dune") -> listOf("dune", "hành tinh cát")
             normalized.contains("lật mặt") -> listOf("lật mặt")
+            normalized.contains("avatar") || normalized.contains("tro tàn") -> listOf("avatar", "tro tàn")
             normalized.contains("deadpool") -> listOf("deadpool")
             normalized.contains("cảm xúc") || normalized.contains("inside") -> listOf("cảm xúc", "inside")
+            normalized.contains("gia tài") -> listOf("gia tài")
+            normalized.contains("mai") -> listOf("mai")
             else -> listOf(normalized)
         }
         return items.filter { dto ->
@@ -227,8 +325,20 @@ class ShowtimeFragment : Fragment() {
         return if (parts.size == 3) "Ngày ${parts[2]}/${parts[1]}/${parts[0]}" else isoDate
     }
 
-    private fun bindMovieInfo(posterRes: Int) {
+    private fun bindMovieInfo(
+        title: String,
+        posterRes: Int,
+        ageRating: String,
+        metaText: String,
+        genresText: String,
+        ratingText: String
+    ) {
         binding.imgMoviePoster.setImageResource(posterRes)
+        binding.tvMovieTitle.text = title
+        binding.tvMovieAgeRating.text = ageRating
+        binding.tvMovieMeta.text = metaText
+        binding.tvMovieGenres.text = genresText
+        binding.tvMovieRating.text = ratingText
         binding.header.title = "Chọn suất chiếu"
     }
 

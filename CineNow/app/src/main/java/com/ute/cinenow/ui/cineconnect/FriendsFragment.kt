@@ -15,24 +15,24 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.toColorInt
 import androidx.core.os.bundleOf
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
-import kotlinx.coroutines.launch
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentFriendsBinding
 import com.ute.cinenow.utils.showCineMessage
+import kotlinx.coroutines.launch
 
 class FriendsFragment : Fragment() {
 
     private var _binding: FragmentFriendsBinding? = null
     private val binding get() = _binding!!
 
-    private val dynamicFriendCards = mutableListOf<Pair<View, String>>()
+    private val dynamicFriendCards = mutableListOf<Triple<View, String, CineConnectStateManager.CineUser>>()
+    private var emptyView: View? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,44 +68,78 @@ class FriendsFragment : Fragment() {
         }
     }
 
-    // Lỗi 4: Xử lý thẻ "Gần rạp của bạn" - Mở danh sách người cùng rạp, KHÔNG gửi lời mời
     private fun setupNearbyCinema() {
         binding.btnNearbyConnect.text = "Xem người cùng rạp"
         binding.btnNearbyConnect.setOnClickListener {
-            findNavController().navigate(
-                R.id.matchedPeopleFragment,
-                bundleOf("search_keyword" to "Landmark 81")
-            )
+            findNavController().navigate(R.id.matchedPeopleFragment)
         }
     }
 
-    // Lỗi 5, 8, 12: Hiển thị đồng nhất toàn bộ bạn bè từ CineConnectStateManager
     private fun renderAllFriends() {
         val friends = CineConnectStateManager.getFriends()
         val totalFriendsCount = friends.size
         val onlineCount = friends.count { it.isOnline }
         val requestCount = CineConnectStateManager.getReceivedRequests().size
-        // Đồng bộ tiêu đề header (không kèm số), thanh lời mời kết bạn và số lượng thực tế
+
         binding.header.title = "Danh sách bạn bè"
         binding.tvFriendRequestsTitle.text = "Lời mời kết bạn ($requestCount)"
         binding.tvChipAllCount.text = totalFriendsCount.toString()
         binding.tvChipOnlineCount.text = onlineCount.toString()
+
         val container = binding.cardFriend1.parent as? ViewGroup ?: return
         for (item in dynamicFriendCards) {
             container.removeView(item.first)
         }
         dynamicFriendCards.clear()
+        emptyView?.let { container.removeView(it) }
+        emptyView = null
+
         binding.cardFriend1.visibility = View.GONE
         binding.cardFriend2.visibility = View.GONE
         binding.cardFriend3.visibility = View.GONE
         binding.cardFriend4.visibility = View.GONE
+
         val density = resources.displayMetrics.density
-        val baseIndex = container.indexOfChild(binding.cardFriend1)
+        val dp = { value: Int -> (value * density).toInt() }
+        val baseIndex = container.indexOfChild(binding.cardFriend1).coerceAtLeast(0)
+
+        if (friends.isEmpty()) {
+            val card = CardView(requireContext()).apply {
+                radius = 20f * density
+                cardElevation = 1f * density
+                setCardBackgroundColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+            val tv = TextView(requireContext()).apply {
+                text = "Bạn chưa có bạn bè nào trên CineConnect. Hãy khám phá và kết bạn ngay!"
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#64748B"))
+                gravity = Gravity.CENTER
+                val p = dp(20)
+                setPadding(p, p, p, p)
+            }
+            card.addView(tv)
+            emptyView = card
+            container.addView(card, baseIndex)
+            return
+        }
+
         for ((idx, friend) in friends.withIndex()) {
             val card = createFriendCardView(friend, density)
-            val searchKey = "${friend.name} ${friend.genres.joinToString(" ")} ${friend.favoriteCinema}".lowercase()
-            dynamicFriendCards.add(Pair(card, searchKey))
+            val searchKey = "${friend.name} ${friend.handle} ${friend.genres.joinToString(" ")} ${friend.favoriteCinema}".lowercase()
+            dynamicFriendCards.add(Triple(card, searchKey, friend))
             container.addView(card, baseIndex + idx)
+        }
+
+        // Giữ nguyên từ khóa tìm kiếm nếu người dùng đang gõ
+        val keyword = binding.etSearchFriends.text?.toString()?.trim()?.lowercase().orEmpty()
+        if (keyword.isNotEmpty()) {
+            for (item in dynamicFriendCards) {
+                item.first.visibility = if (item.second.contains(keyword)) View.VISIBLE else View.GONE
+            }
         }
     }
 
@@ -119,9 +153,7 @@ class FriendsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-            }
+            ).apply { topMargin = dp(12) }
         }
 
         val content = LinearLayout(requireContext()).apply {
@@ -130,10 +162,20 @@ class FriendsFragment : Fragment() {
             setPadding(p, p, p, p)
         }
 
-        // Hàng 1: Avatar + Tên + Badge khớp gu
         val topRow = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                findNavController().navigate(
+                    R.id.userProfileFragment,
+                    bundleOf(
+                        "user_name" to friend.name,
+                        "user_id" to friend.apiUserId
+                    )
+                )
+            }
         }
 
         val avatarFrame = FrameLayout(requireContext()).apply {
@@ -143,7 +185,10 @@ class FriendsFragment : Fragment() {
             radius = 23f * density
             cardElevation = 0f
             setCardBackgroundColor(Color.parseColor("#E2E8F0"))
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
         val avatarImg = ImageView(requireContext()).apply {
             setImageResource(friend.avatarRes)
@@ -177,12 +222,13 @@ class FriendsFragment : Fragment() {
             setTypeface(null, Typeface.BOLD)
         }
         val tvRole = TextView(requireContext()).apply {
-            text = "Rạp: ${friend.favoriteCinema}"
+            text = if (friend.favoriteCinema.isNotBlank()) "Rạp: ${friend.favoriteCinema}" else "@${friend.handle}"
             textSize = 11f
             setTextColor(Color.parseColor("#64748B"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
-            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2) }
         }
         nameCol.addView(tvName)
         nameCol.addView(tvRole)
@@ -199,9 +245,10 @@ class FriendsFragment : Fragment() {
 
         topRow.addView(avatarFrame)
         topRow.addView(nameCol)
-        topRow.addView(tvMatch)
+        if (friend.matchPercent > 0) {
+            topRow.addView(tvMatch)
+        }
 
-        // Hàng 2: Trạng thái & Gu phim
         val statusRow = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -211,9 +258,7 @@ class FriendsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(10)
-            }
+            ).apply { topMargin = dp(10) }
         }
         val iconTicket = ImageView(requireContext()).apply {
             setImageResource(R.drawable.ic_ticket)
@@ -221,27 +266,29 @@ class FriendsFragment : Fragment() {
             layoutParams = LinearLayout.LayoutParams(dp(13), dp(13))
         }
         val tvStatus = TextView(requireContext()).apply {
-            text = "Thích: ${friend.genres.joinToString(", ")}"
+            text = if (friend.genres.isNotEmpty()) {
+                "Thích: ${friend.genres.joinToString(", ")}"
+            } else {
+                "Thành viên CineConnect"
+            }
             textSize = 11f
             setTextColor(Color.parseColor("#0F172A"))
             setTypeface(null, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(6)
-            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
         }
         statusRow.addView(iconTicket)
         statusRow.addView(tvStatus)
 
-        // Hàng 3: Nút Nhắn tin & Mời xem phim
         val actionRow = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-            }
+            ).apply { topMargin = dp(12) }
         }
 
         val btnChat = ImageButton(requireContext()).apply {
@@ -257,7 +304,10 @@ class FriendsFragment : Fragment() {
             setOnClickListener {
                 findNavController().navigate(
                     R.id.chatFragment,
-                    bundleOf("friend_name" to friend.name)
+                    bundleOf(
+                        "friend_name" to friend.name,
+                        "user_id" to friend.apiUserId
+                    )
                 )
             }
         }
@@ -274,7 +324,10 @@ class FriendsFragment : Fragment() {
             setOnClickListener {
                 findNavController().navigate(
                     R.id.inviteMovieFragment,
-                    bundleOf("friend_name" to friend.name)
+                    bundleOf(
+                        "friend_name" to friend.name,
+                        "user_id" to friend.apiUserId
+                    )
                 )
             }
         }
@@ -291,16 +344,13 @@ class FriendsFragment : Fragment() {
     }
 
     private fun setupSearchAndChips() {
-        // Tìm kiếm theo từ khóa tên hoặc rạp
         binding.etSearchFriends.doAfterTextChanged { editable ->
             val keyword = editable?.toString()?.trim()?.lowercase().orEmpty()
             for (item in dynamicFriendCards) {
-                val card = item.first
-                val content = item.second
-                card.visibility = if (keyword.isEmpty() || content.contains(keyword)) View.VISIBLE else View.GONE
+                item.first.visibility = if (keyword.isEmpty() || item.second.contains(keyword)) View.VISIBLE else View.GONE
             }
         }
-        // Đổi màu giao diện Chip khi được chọn
+
         fun updateChipUI(activeChip: View) {
             val chips = listOf(binding.chipAllFriends, binding.chipOnlineFriends, binding.chipSameTaste)
             for (c in chips) {
@@ -325,35 +375,32 @@ class FriendsFragment : Fragment() {
                 }
             }
         }
-        // Bấm "Tất cả bạn bè"
+
         binding.chipAllFriends.setOnClickListener {
             updateChipUI(binding.chipAllFriends)
             binding.etSearchFriends.setText("")
             for (item in dynamicFriendCards) item.first.visibility = View.VISIBLE
             showCineMessage("Hiển thị tất cả bạn bè")
         }
-        // Bấm "Đang online"
+
         binding.chipOnlineFriends.setOnClickListener {
             updateChipUI(binding.chipOnlineFriends)
-            val friends = CineConnectStateManager.getFriends()
-            for ((index, item) in dynamicFriendCards.withIndex()) {
-                val isOnline = if (index < friends.size) friends[index].isOnline else false
-                item.first.visibility = if (isOnline) View.VISIBLE else View.GONE
+            for (item in dynamicFriendCards) {
+                item.first.visibility = if (item.third.isOnline) View.VISIBLE else View.GONE
             }
             showCineMessage("Đang lọc bạn bè đang online")
         }
-        // Bấm "Cùng gu" (lọc những người có độ khớp gu >= 90%)
+
         binding.chipSameTaste.setOnClickListener {
             updateChipUI(binding.chipSameTaste)
-            val friends = CineConnectStateManager.getFriends()
-            for ((index, item) in dynamicFriendCards.withIndex()) {
-                val matchHigh = if (index < friends.size) friends[index].matchPercent >= 90 else false
-                item.first.visibility = if (matchHigh) View.VISIBLE else View.GONE
+            for (item in dynamicFriendCards) {
+                item.first.visibility = if (item.third.matchPercent >= 80) View.VISIBLE else View.GONE
             }
-            showCineMessage("Đang lọc bạn bè có độ khớp gu cao (>= 90%)")
+            showCineMessage("Đang lọc bạn bè có độ khớp gu cao (>= 80%)")
         }
+
         binding.btnFriendFilter.setOnClickListener {
-            showCineMessage("Bộ lọc", subtitle = "Đang sắp xếp theo độ khớp gu điện ảnh cao nhất")
+            showCineMessage("Bộ lọc", subtitle = "Danh sách đã sắp xếp theo độ khớp gu cao nhất")
         }
     }
 

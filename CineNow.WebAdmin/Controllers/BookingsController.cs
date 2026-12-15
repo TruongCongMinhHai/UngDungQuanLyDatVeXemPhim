@@ -25,6 +25,14 @@ public class BookingsController : Controller
 
     private string? GetAccessToken() => HttpContext.Session.GetString(SessionAccessTokenKey);
 
+    private bool IsAdminSession()
+    {
+        var token = GetAccessToken();
+        var role = HttpContext.Session.GetString(SessionUserRoleKey);
+        return !string.IsNullOrWhiteSpace(token)
+            && string.Equals(role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+    }
+
     private void ClearAdminSession()
     {
         HttpContext.Session.Remove(SessionAccessTokenKey);
@@ -44,6 +52,7 @@ public class BookingsController : Controller
         int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
+        if (!IsAdminSession()) return RedirectToAction("Login", "Account");
         var token = GetAccessToken();
         var model = new AdminBookingIndexViewModel
         {
@@ -105,6 +114,7 @@ public class BookingsController : Controller
     [HttpGet]
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken = default)
     {
+        if (!IsAdminSession()) return RedirectToAction("Login", "Account");
         var token = GetAccessToken();
         var model = new AdminBookingDetailViewModel
         {
@@ -143,6 +153,7 @@ public class BookingsController : Controller
     [HttpGet]
     public async Task<IActionResult> SeatMap(int? showtimeId, CancellationToken cancellationToken = default)
     {
+        if (!IsAdminSession()) return RedirectToAction("Login", "Account");
         var token = GetAccessToken();
         var model = new AdminSeatMapViewModel
         {
