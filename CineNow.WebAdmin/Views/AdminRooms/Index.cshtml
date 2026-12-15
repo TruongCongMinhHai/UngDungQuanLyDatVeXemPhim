@@ -1,4 +1,4 @@
-﻿@model List<AdminRoomListItemDto>
+@model List<AdminRoomListItemDto>
 @{
     ViewData["Title"] = "Giám sát Phòng CineTogether";
     var status = ViewBag.Status as string ?? "";
@@ -27,7 +27,7 @@
 
     <form method="get" asp-action="Index" class="filter-bar">
         <input type="text" name="search" value="@search" class="input" style="min-width:260px;"
-               placeholder="Tìm theo tên phòng, mã PIN, tên trưởng phòng..." />
+               placeholder="Tìm theo tên phòng, mã phòng, tên trưởng phòng..." />
 
         <select name="status" class="select">
             <option value="">Tất cả trạng thái</option>
@@ -45,7 +45,7 @@
         <table class="table">
             <thead>
                 <tr>
-                    <th>Mã PIN</th>
+                    <th>Mã phòng</th>
                     <th>Tên phòng &amp; Rạp</th>
                     <th>Trưởng phòng</th>
                     <th>Thành viên</th>

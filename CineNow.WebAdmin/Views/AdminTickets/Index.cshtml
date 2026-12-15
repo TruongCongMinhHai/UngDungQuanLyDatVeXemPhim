@@ -1,4 +1,4 @@
-﻿@model List<AdminTicketListItemDto>
+@model List<AdminTicketListItemDto>
 @{
     ViewData["Title"] = "Tra cứu Vé & Đặt vé";
     var status = ViewBag.Status as string ?? "";
@@ -8,7 +8,7 @@
     (string css, string text) GetStatusBadge(string st) => st switch
     {
         "SAP_XEM" => ("pill-primary", "Sắp xem"),
-        "DA_DUNG" => ("pill-success", "Đã sử dụng"),
+        "DA_SU_DUNG" => ("pill-success", "Đã sử dụng"),
         "DA_HUY" => ("pill-danger", "Đã hủy"),
         "CHO_THANH_TOAN" => ("pill-warning", "Chờ thanh toán"),
         _ => ("pill-muted", st)
@@ -32,7 +32,7 @@
         <select name="status" class="select">
             <option value="">Tất cả trạng thái</option>
             <option value="SAP_XEM" selected="@(status == "SAP_XEM")">Sắp xem</option>
-            <option value="DA_DUNG" selected="@(status == "DA_DUNG")">Đã sử dụng</option>
+            <option value="DA_SU_DUNG" selected="@(status == "DA_SU_DUNG")">Đã sử dụng</option>
             <option value="DA_HUY" selected="@(status == "DA_HUY")">Đã hủy</option>
             <option value="CHO_THANH_TOAN" selected="@(status == "CHO_THANH_TOAN")">Chờ thanh toán</option>
         </select>
