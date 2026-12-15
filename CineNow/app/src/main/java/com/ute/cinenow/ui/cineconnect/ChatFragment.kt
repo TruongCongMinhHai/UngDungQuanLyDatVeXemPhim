@@ -20,6 +20,7 @@ import androidx.navigation.fragment.findNavController
 import com.google.android.material.button.MaterialButton
 import com.ute.cinenow.R
 import com.ute.cinenow.databinding.FragmentChatBinding
+import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.utils.showCineMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -310,8 +311,8 @@ class ChatFragment : Fragment() {
             visibility = if (msg.inviteStatus == "DA_CHAP_NHAN") View.VISIBLE else View.GONE
             setOnClickListener {
                 val args = bundleOf(
-                    "arg_movie_title" to (msg.movieTitle ?: "Hành Tinh Cát: Phần 2"),
-                    "arg_movie_id" to (msg.movieId ?: 0)
+                    MovieDetailFragment.ARG_MOVIE_TITLE to (msg.movieTitle ?: "Hành Tinh Cát: Phần 2"),
+                    MovieDetailFragment.ARG_MOVIE_ID to (msg.movieId ?: 0)
                 )
                 findNavController().navigate(R.id.showtimeFragment, args)
             }
