@@ -70,16 +70,38 @@ class HomeFragment : Fragment() {
     private fun setupLists() {
         cineMatchAdapter = HomeCineMatchAdapter(
             items = sampleCineMatch(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
-            onBookClick = { navigate(R.id.showtimeFragment) }
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
+            onBookClick = { movie ->
+                openShowtime(
+                    movieId = movie.movieId,
+                    title = movie.title,
+                    ageRating = movie.ageRating,
+                    duration = movie.duration,
+                    format = movie.format,
+                    genre = "",
+                    rating = movie.rating,
+                    posterRes = movie.posterRes
+                )
+            }
         )
         binding.rvCineMatch.layoutManager = LinearLayoutManager(requireContext())
         binding.rvCineMatch.adapter = cineMatchAdapter
 
         hotMovieAdapter = HomeHotMovieAdapter(
             items = sampleHotMovies(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
-            onBookClick = { navigate(R.id.showtimeFragment) }
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
+            onBookClick = { movie ->
+                openShowtime(
+                    movieId = movie.movieId,
+                    title = movie.title,
+                    ageRating = movie.ageRating,
+                    duration = movie.duration,
+                    format = "",
+                    genre = movie.genre,
+                    rating = movie.rating,
+                    posterRes = movie.posterRes
+                )
+            }
         )
         binding.rvHotMovies.layoutManager =
             LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
@@ -87,7 +109,7 @@ class HomeFragment : Fragment() {
 
         upcomingAdapter = HomeUpcomingAdapter(
             items = sampleUpcoming(),
-            onItemClick = { movie -> openMovieDetail(movie.title) },
+            onItemClick = { movie -> openMovieDetail(movie.movieId, movie.title) },
             onReminderChanged = { movie, isOn ->
                 syncReminderWithApi(movie.movieId, isOn)
                 showCineMessage(
@@ -251,10 +273,37 @@ class HomeFragment : Fragment() {
 
     private fun navigate(destinationId: Int) = findNavController().navigate(destinationId)
 
-    // Mở Chi tiết phim đúng với phim vừa bấm (truyền tên phim sang màn kia)
-    private fun openMovieDetail(title: String) = findNavController().navigate(
+    // Mở Chi tiết phim đúng với phim vừa bấm (truyền cả movieId + tên phim)
+    private fun openMovieDetail(movieId: Int, title: String) = findNavController().navigate(
         R.id.movieDetailFragment,
-        bundleOf(MovieDetailFragment.ARG_MOVIE_TITLE to title)
+        bundleOf(
+            MovieDetailFragment.ARG_MOVIE_ID to movieId,
+            MovieDetailFragment.ARG_MOVIE_TITLE to title
+        )
+    )
+
+    // Mở Chọn suất chiếu đúng với phim vừa bấm
+    private fun openShowtime(
+        movieId: Int,
+        title: String,
+        ageRating: String,
+        duration: String,
+        format: String,
+        genre: String,
+        rating: String,
+        posterRes: Int
+    ) = findNavController().navigate(
+        R.id.showtimeFragment,
+        bundleOf(
+            MovieDetailFragment.ARG_MOVIE_ID to movieId,
+            MovieDetailFragment.ARG_MOVIE_TITLE to title,
+            "arg_movie_age" to ageRating,
+            "arg_movie_duration" to duration,
+            "arg_movie_format" to format,
+            "arg_movie_genre" to genre,
+            "arg_movie_rating" to rating,
+            "arg_movie_poster_res" to posterRes
+        )
     )
 
     private fun toast(message: String) = showCineMessage(message)
