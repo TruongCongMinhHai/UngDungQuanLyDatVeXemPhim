@@ -45,10 +45,21 @@ class TicketHistoryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        val passedUpcomingCount = arguments?.getInt("upcoming_count", -1) ?: -1
+        if (passedUpcomingCount >= 0) {
+            TicketDataRepository.collectTextViews(binding.btnTabUpcoming)
+                .firstOrNull()?.text = "Vé sắp xem ($passedUpcomingCount)"
+        }
+
         setupTabNavigation()
         setupFilterChips()
         setupLiveSearch()
         setupDetailNavigation()
+        loadHistoryFromApi()
+    }
+
+    override fun onResume() {
+        super.onResume()
         loadHistoryFromApi()
     }
 
@@ -59,8 +70,15 @@ class TicketHistoryFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val service = ApiClient.service<TicketsApiService>(requireContext())
+                val upcomingResp = service.getMyTickets(scope = "upcoming")
                 val response = service.getMyTickets(scope = "history")
-                if (_binding == null) return@launch
+                if (!isAdded || _binding == null) return@launch
+
+                if (upcomingResp.isSuccessful && upcomingResp.body()?.success == true) {
+                    val count = upcomingResp.body()?.data?.size ?: 0
+                    TicketDataRepository.collectTextViews(binding.btnTabUpcoming)
+                        .firstOrNull()?.text = "Vé sắp xem ($count)"
+                }
 
                 if (response.isSuccessful && response.body()?.success == true) {
                     apiLoaded = true

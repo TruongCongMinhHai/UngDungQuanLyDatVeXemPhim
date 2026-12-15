@@ -30,6 +30,7 @@ class TicketsFragment : Fragment() {
     private var _binding: FragmentTicketsBinding? = null
     private val binding get() = _binding!!
 
+    private var upcomingCount: Int = -1
     private var heroOrderId: Int? = null
     private var heroMovieTitle: String? = null
     private var recentOrderId1: Int? = null
@@ -70,6 +71,7 @@ class TicketsFragment : Fragment() {
 
                 if (upcomingRes.isSuccessful && upcomingRes.body()?.success == true) {
                     val upcomingList = upcomingRes.body()?.data.orEmpty()
+                    upcomingCount = upcomingList.size
                     TicketDataRepository.collectTextViews(binding.btnTabUpcoming)
                         .firstOrNull()?.text = "Vé sắp xem (${upcomingList.size})"
 
