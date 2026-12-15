@@ -4,6 +4,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.ute.cinenow.R
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.SimpleDateFormat
@@ -130,13 +131,8 @@ object TicketDataRepository {
     }
 
     fun resolvePosterRes(posterPath: String?, movieTitle: String): Int {
-        val text = "${posterPath.orEmpty()} $movieTitle".lowercase()
-        return when {
-            text.contains("mai") -> R.drawable.poster_mai
-            text.contains("ngoại") || text.contains("ngoai") || text.contains("gia tài") ->
-                R.drawable.poster_gia_tai_cua_ngoai
-            else -> R.drawable.poster_hanh_tinh_cat_2
-        }
+        val resolved = resolveHomePosterRes(movieTitle, posterPath)
+        return if (resolved != R.drawable.bg_poster_placeholder) resolved else R.drawable.poster_hanh_tinh_cat_2
     }
 
     fun formatVnd(amount: Double): String {

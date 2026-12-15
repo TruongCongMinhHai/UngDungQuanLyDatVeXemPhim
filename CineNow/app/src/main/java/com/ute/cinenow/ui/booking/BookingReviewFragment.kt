@@ -19,6 +19,7 @@ import com.ute.cinenow.network.BookingApiService
 import com.ute.cinenow.network.CreateBookingRequestDto
 import com.ute.cinenow.network.MockPaymentRequestDto
 import com.ute.cinenow.network.TokenManager
+import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.ui.movie.MovieDetailFragment
 import com.ute.cinenow.ui.movie.MovieDetailSamples
 import com.ute.cinenow.utils.showCineMessage
@@ -111,7 +112,14 @@ class BookingReviewFragment : Fragment() {
         // Mặc định giảm giá thành viên nhẹ (5%) khi xem trước; server sẽ tính lại chính xác theo HangThanhVien
         memberDiscount = if (BookingDraft.isFromApi) 0L else (baseSubtotal * 5L) / 100L
 
-        bindHeaderAndOrderDetails(movie.posterRes, movie.originalTitle, movie.ageRating)
+        val resolvedPoster = resolveHomePosterRes(movieTitle)
+            .takeIf { it != R.drawable.bg_poster_placeholder } ?: movie.posterRes
+        val resolvedSubtitle = if (movie.title.equals(movieTitle, ignoreCase = true)) {
+            movie.originalTitle
+        } else {
+            ""
+        }
+        bindHeaderAndOrderDetails(resolvedPoster, resolvedSubtitle, movie.ageRating)
         observeVoucherResult()
         updatePaymentSummary()
         setupPaymentSelection()
@@ -124,7 +132,11 @@ class BookingReviewFragment : Fragment() {
         binding.tvReviewAgeRating.text = ageRating
         binding.tvReviewFormat.text = BookingDraft.format.ifBlank { "IMAX 2D" }
         binding.tvReviewMovieTitle.text = movieTitle
-        binding.tvReviewMovieSubtitle.text = "$originalTitle (${BookingDraft.language})"
+        binding.tvReviewMovieSubtitle.text = if (originalTitle.isNotBlank()) {
+            "$originalTitle (${BookingDraft.language})"
+        } else {
+            BookingDraft.language
+        }
         binding.tvReviewCinemaRoom.text = "${BookingDraft.cinemaName} • ${BookingDraft.roomName}"
         binding.tvReviewShowtime.text = BookingDraft.showTime
         binding.tvReviewShowDate.text = BookingDraft.showDateLabel
