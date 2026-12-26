@@ -37,7 +37,8 @@ data class TicketDetailModel(
     val totalPrice: String,
     val paymentMethod: String,
     val isGroupTicket: Boolean,
-    val groupName: String? = null
+    val groupName: String? = null,
+    var ticketStatus: String = "Đã đặt"
 )
 
 object TicketDataRepository {
@@ -128,6 +129,10 @@ object TicketDataRepository {
 
     fun getTicket(key: String?): TicketDetailModel {
         return tickets[key] ?: tickets["dune"]!!
+    }
+    fun updateTicketStatus(ticketKey: String, newStatus: String) {
+        val current = tickets[ticketKey] ?: return
+        current.ticketStatus = newStatus
     }
 
     fun resolvePosterRes(posterPath: String?, movieTitle: String): Int {
