@@ -47,6 +47,7 @@ class TicketDetailFragment : Fragment() {
 
         binding.tvCinemaName.text = ticket.cinemaName
         binding.tvFormatBadge.text = ticket.formatTag
+        renderTicketStatus(ticket.ticketStatus)
         binding.tvAgeRating.text = ticket.ageRating
         binding.tvMovieTitle.text = (passedTitle ?: ticket.movieTitle).uppercase()
         binding.tvMovieSubtitle.text = ticket.movieSubtitle
@@ -195,6 +196,19 @@ class TicketDetailFragment : Fragment() {
             }
         }
 
+        val ticketKey = arguments?.getString("ticket_key") ?: "dune"
+        binding.tvFormatBadge.setOnClickListener {
+            val current = TicketDataRepository.getTicket(ticketKey).ticketStatus
+            val nextStatus = when (current) {
+                "Đã đặt" -> "Đã sử dụng"
+                "Đã sử dụng" -> "Đã hủy"
+                else -> "Đã đặt"
+            }
+            TicketDataRepository.updateTicketStatus(ticketKey, nextStatus)
+            renderTicketStatus(nextStatus)
+            showCineMessage("Đã cập nhật trạng thái vé", subtitle = nextStatus)
+        }
+
         binding.btnCopyBookingCode.setOnClickListener {
             it.animatePress {
                 val bookingCode = binding.tvBookingCode.text.toString().trim()
@@ -233,7 +247,16 @@ class TicketDetailFragment : Fragment() {
             }.start()
         }.start()
     }
-
+    private fun renderTicketStatus(status: String) {
+        binding.tvFormatBadge.text = status
+        val bgColor = when (status) {
+            "Đã sử dụng" -> android.graphics.Color.parseColor("#059669")
+            "Đã hủy" -> android.graphics.Color.parseColor("#DC2626")
+            else -> android.graphics.Color.parseColor("#4F46E5")
+        }
+        binding.tvFormatBadge.backgroundTintList = android.content.res.ColorStateList.valueOf(bgColor)
+        binding.tvFormatBadge.setTextColor(android.graphics.Color.WHITE)
+    }
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
