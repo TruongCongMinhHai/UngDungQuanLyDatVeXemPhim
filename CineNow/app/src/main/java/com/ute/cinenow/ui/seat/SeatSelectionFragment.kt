@@ -247,8 +247,16 @@ class SeatSelectionFragment : Fragment() {
                 return@setOnClickListener
             }
 
-            if (selectedSeats.size < peopleCount) {
-                showCineMessage("Bạn cần chọn đủ $peopleCount ghế theo yêu cầu")
+            if(selectedSeats.size != peopleCount)
+            {
+                showCineMessage(
+                    "Bạn phải chọn đúng $peopleCount ghế. Hiện tại đang chọn ${selectedSeats.size} ghế."
+                )
+                return@setOnClickListener
+            }
+
+            if(selectedSeats.map { it.seatId }.distinct().size != selectedSeats.size){
+                showCineMessage("Danh sách ghế có ghế bị trùng. Vui lòng chọn lại.")
                 return@setOnClickListener
             }
 
