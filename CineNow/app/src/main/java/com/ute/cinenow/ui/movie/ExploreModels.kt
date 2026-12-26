@@ -13,5 +13,6 @@ data class ExploreMovie(
     val formats: List<String>,
     val status: MovieStatus,
     val posterRes: Int = R.drawable.bg_poster_placeholder,
-    val movieId: Int = 0
+    val movieId: Int = 0,
+    val originalTitle: String = ""
 )

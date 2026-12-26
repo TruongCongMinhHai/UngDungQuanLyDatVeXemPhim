@@ -24,7 +24,8 @@ import com.ute.cinenow.ui.home.resolveHomePosterRes
 import com.ute.cinenow.utils.ReminderStore
 import com.ute.cinenow.utils.showCineMessage
 import kotlinx.coroutines.launch
-
+import java.text.Normalizer
+import java.util.Locale
 class ExploreFragment : Fragment() {
 
     private var _binding: FragmentExploreBinding? = null
@@ -119,7 +120,8 @@ class ExploreFragment : Fragment() {
                                 formats = dto.dinhDangs.ifEmpty { listOf("2D") },
                                 status = if (dto.trangThaiChieu == "SAP_CHIEU") MovieStatus.SOON else MovieStatus.NOW,
                                 posterRes = resolveHomePosterRes(dto.tenPhim, dto.duongDanPoster),
-                                movieId = dto.maPhim
+                                movieId = dto.maPhim,
+                                originalTitle = dto.tenGoc.orEmpty()
                             )
                         }
                     applyFilters()
@@ -160,7 +162,14 @@ class ExploreFragment : Fragment() {
             applyFilters()
         }
 
-        binding.etSearch.doOnTextChanged { _, _, _, _ -> applyFilters() }
+        binding.etSearch.doOnTextChanged { text, _, _, _ ->
+            binding.btnClearSearch.isVisible = !text.isNullOrEmpty()
+            applyFilters()
+        }
+        binding.btnClearSearch.setOnClickListener {
+            binding.etSearch.text?.clear()
+            binding.etSearch.clearFocus()
+        }
         binding.etSearch.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 v.clearFocus()
@@ -205,8 +214,26 @@ class ExploreFragment : Fragment() {
         menu.show()
     }
 
+    private fun normalizeSearchText(input: String): String {
+        val decomposed = Normalizer.normalize(input.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
+        return decomposed
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace('đ', 'd')
+    }
+
+    private fun matchesSearchByNameOrGenre(movie: ExploreMovie, rawQuery: String): Boolean {
+        val normalizedQuery = normalizeSearchText(rawQuery)
+        if (normalizedQuery.isEmpty()) return true
+
+        val matchTitle = normalizeSearchText(movie.title).contains(normalizedQuery)
+        val matchOriginalTitle = normalizeSearchText(movie.originalTitle).contains(normalizedQuery)
+        val matchGenre = movie.genres.any { normalizeSearchText(it).contains(normalizedQuery) }
+        return matchTitle || matchOriginalTitle || matchGenre
+    }
+
     private fun applyFilters() {
-        val query = binding.etSearch.text.toString().trim().lowercase()
+        val rawQuery = binding.etSearch.text?.toString().orEmpty().trim()
+        val normalizedGenreFilter = normalizeSearchText(genreFilter)
 
         var result = allMovies.filter { movie ->
             val statusOk = when (statusFilter) {
@@ -215,14 +242,12 @@ class ExploreFragment : Fragment() {
                 "IMAX" -> movie.formats.any { it.contains("IMAX", ignoreCase = true) }
                 else -> true
             }
-            val genreOk = genreFilter.isEmpty() ||
-                    movie.genres.any { it.contains(genreFilter, ignoreCase = true) }
+            val genreOk = normalizedGenreFilter.isEmpty() ||
+                    movie.genres.any { normalizeSearchText(it).contains(normalizedGenreFilter) }
             val ratingOk = movie.rating >= minRating
             val formatOk = formatFilter.isEmpty() ||
                     movie.formats.any { it.contains(formatFilter, ignoreCase = true) }
-            val queryOk = query.isEmpty() ||
-                    movie.title.lowercase().contains(query) ||
-                    movie.genres.any { it.lowercase().contains(query) }
+            val queryOk = matchesSearchByNameOrGenre(movie, rawQuery)
 
             statusOk && genreOk && ratingOk && formatOk && queryOk
         }
@@ -236,11 +261,15 @@ class ExploreFragment : Fragment() {
 
         adapter.submitList(result)
 
-        binding.tvResultTitle.text = when (statusFilter) {
-            "NOW" -> "Phim đang chiếu"
-            "SOON" -> "Phim sắp chiếu"
-            "IMAX" -> "Phim IMAX"
-            else -> "Tất cả phim"
+        binding.tvResultTitle.text = if (rawQuery.isNotEmpty()) {
+            "Kết quả cho \"$rawQuery\""
+        } else {
+            when (statusFilter) {
+                "NOW" -> "Phim đang chiếu"
+                "SOON" -> "Phim sắp chiếu"
+                "IMAX" -> "Phim IMAX"
+                else -> "Tất cả phim"
+            }
         }
         binding.tvResultCount.text = "(${result.size} phim)"
         binding.tvFooter.text =
