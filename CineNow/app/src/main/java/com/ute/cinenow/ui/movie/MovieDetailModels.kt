@@ -333,6 +333,10 @@ object MovieDetailSamples {
         "Những Mảnh Ghép Cảm Xúc" to manhGhep
     )
 
+    // Kiểm tra tên phim cos tồn tại trong ds hay không
+    fun isValiMove(title: String?): Boolean{
+        return !title.isNullOrBlank() && byTitle.containsKey(title)
+    }
     // Không tìm thấy tên phim thì tạm dùng phim Dune
     fun find(title: String?): MovieDetail = byTitle[title] ?: dune
 }
