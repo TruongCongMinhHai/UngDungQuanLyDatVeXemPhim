@@ -145,8 +145,6 @@ class ShowtimeFragment : Fragment() {
         setupDays()
         setupAreaPicker()
         setupFormatChips()
-        applyDefaultSelectionOnce()
-        renderCinemas()
         setupContinueButton()
         loadLiveMovieInfoFromApi()
         loadLiveShowtimesFromApi()
